@@ -33,6 +33,7 @@ No backend, database server, or API key is needed for demo data or CSV imports.
 - Choose **Volatility**, then **Drawdown**, below the charts to see how far the price is below its highest close so far (0 at a new high), with the worst fall reached up to each bar. It is measured from the start of the loaded history, so load more history to include older peaks.
 - Choose **Correlation**, **Sector rotation** or **Performance** at the top for market-wide views. See [Market analysis](#market-analysis).
 - Choose **Monthly returns** at the top for a year-by-month grid of how a stock changed in each calendar month, with an average and an up-month share for every month of the year. It has its own stock search, separate from the chart. See [Monthly returns](#monthly-returns).
+- Choose **Quant analysis** at the top to work six formulas out on one stock's returns: expected value, variance, a confidence interval for the average, the normal curve, and correlation and beta against an index. It also has its own stock search. See [Quant analysis](#quant-analysis).
 - Open **Settings** (the gear at the top right) to choose a theme: Glass Light, Soft Clay, Midnight Clay, Frosted Mono, Ocean Blue, Plum Noir, Notebook (ruled paper, handwriting and highlighter), or Terminal. The same menu changes the font and text size, picks the heatmap colors (blue and orange, or green and red), reduces visual effects, and resets preferences or clears the cache.
 - The Terminal theme offers Dark/White backgrounds and Solar Yellow, Heritage Gold, Electric Blue, Emerald Green, Rose Pink, Royal Purple, or Pure Contrast accents. Pure Contrast uses white on black or black on white.
 - Your theme, text, and heatmap color settings stay saved in this browser.
@@ -89,6 +90,32 @@ How it is calculated:
 - A month's return is its last close divided by the previous month's last close, minus one. The first month of the data has no previous close, so it is blank, and a month whose previous month is missing is never bridged.
 - The month still in progress is shown with a dashed outline, from the previous close to the latest completed day, and is left out of the average and up-month share. Those need at least three complete months.
 - It measures price changes, not dividends, from daily history through the same local Yahoo relay as the market pages, so it needs `npm run dev` or `npm run preview`. Averages from a few years are noisy, so a longer history is steadier. Past months do not predict future ones.
+
+### Quant analysis
+
+The **Quant analysis** tab, after Monthly returns, works six standard formulas out on one stock's returns, each with the formula, the numbers that go into it and a plain-English line. Choose a country, search by company name or symbol, pick 3, 5, 10 or 15 years of history (5 by default) and choose **Load analysis**. Like Monthly returns, it has its own stock, separate from the chart, and one button copies the Chart tab's daily stock across once. **Return period** switches every figure between daily, weekly and monthly returns without loading anything again.
+
+| Formula                            | What the page shows                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Expected value, E[X] = Σ x·p(x)    | The average return per period, split into the share and average size of up and down periods, and scaled to a year.                                                                                                                                                                                                                                         |
+| Variance, Var(X) = E[X²] − E[X]²   | Both terms, their difference, σ, and annualised volatility (σ × √252 for daily returns).                                                                                                                                                                                                                                                                   |
+| Confidence interval, x̄ ± t·s/√n    | The 95% range for the true average return, drawn against zero, with a plain verdict: if the range includes zero, the past average may be luck.                                                                                                                                                                                                             |
+| Normal distribution                | A histogram of the returns with the normal curve of the same average and σ, and how many returns fell beyond 2σ and 3σ against how many the curve expects. Skewness and excess kurtosis measure the lean and the fat tails. Switching to **Monthly** shows the central limit theorem: sums of about 21 daily returns usually sit closer to the bell curve. |
+| Correlation, ρ = Cov(X, Y)/(σX σY) | How closely the stock moves with an index fund: Nifty 50 (NIFTYBEES) for NSE stocks, or S&P 500 (SPY), Nasdaq-100 (QQQ) or Dow Jones (DIA) for US stocks.                                                                                                                                                                                                  |
+| Least squares, y = α + βx          | The best-fit line through a scatter of stock returns against index returns: beta, alpha and R².                                                                                                                                                                                                                                                            |
+
+![Quant analysis for HDFC Bank: expected value, variance and confidence interval cards, a histogram with the normal curve, and a scatter against Nifty 50 with the least-squares line](assets/screenshots/quant-analysis.png)
+
+_Screenshot from live Yahoo Finance data on 6 December 2026. Values change with the market._
+
+How it is calculated:
+
+- Returns are simple percent changes between the last close of each day, week or month. Weeks and months are never bridged across a gap, and the unfinished current day, week or month is left out.
+- The variance card divides by n, as in its formula. The confidence interval uses the sample standard deviation (dividing by n − 1) and Student's t, so short histories get a wider range.
+- Yearly figures multiply by 252, 52 or 12 periods (the square root of that for volatility). They are a simple scaling, not compounded.
+- Correlation and beta match the stock's and the index's closes on shared dates first, so each pair of returns covers the same days.
+- A short run of closes that jumps 3× or more and comes back within five sessions is a data error, not a price, and is left out, with a note naming the dates. Yahoo's NIFTYBEES history has one on 19–20 December 2019. A 3× move that does not come back is kept but flagged, because it may be a split the prices were not adjusted for.
+- **Download returns CSV** saves each period's return, with the index return beside it where both cover the same dates. These are price changes without dividends, and past statistics are not forecasts.
 
 ## Theme previews
 

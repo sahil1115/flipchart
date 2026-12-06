@@ -42,6 +42,7 @@ import { CorrelationPage } from '../features/correlation/CorrelationPage';
 import { RotationPage } from '../features/rotation/RotationPage';
 import { PerformancePage } from '../features/performance/PerformancePage';
 import { SeasonalityPanel } from '../features/seasonality/SeasonalityPanel';
+import { QuantPage } from '../features/quant/QuantPage';
 import { AlphaVantageProvider } from '../providers/alpha-vantage';
 import { TwelveDataProvider } from '../providers/twelve-data';
 import { YahooFinanceProvider } from '../providers/yahoo-finance';
@@ -53,7 +54,13 @@ import { readCredential } from '../storage/provider-credential';
 type LoadState =
   | { status: 'initial' | 'loading' | 'error' }
   | { status: 'ready'; dataset: Dataset };
-const pages = ['correlation', 'rotation', 'performance', 'monthly'] as const;
+const pages = [
+  'correlation',
+  'rotation',
+  'performance',
+  'monthly',
+  'quant',
+] as const;
 type Page = 'workspace' | (typeof pages)[number];
 const routePage = (): Page =>
   pages.find((page) => location.hash === `#${page}`) ?? 'workspace';
@@ -125,6 +132,8 @@ export function App({
   const [page, setPage] = useState<Page>(routePage);
   /** The Monthly returns page's own stock, independent of the Chart page. */
   const [monthlyDataset, setMonthlyDataset] = useState<Dataset | null>(null);
+  /** The Quant analysis page's own stock, also independent of the Chart page. */
+  const [quantDataset, setQuantDataset] = useState<Dataset | null>(null);
   useEffect(() => {
     const sync = () => setPage(routePage());
     window.addEventListener('popstate', sync);
@@ -434,6 +443,16 @@ export function App({
             >
               Monthly returns
             </a>
+            <a
+              href="#quant"
+              aria-current={page === 'quant' ? 'page' : undefined}
+              onClick={(event) => {
+                event.preventDefault();
+                showPage('quant');
+              }}
+            >
+              Quant analysis
+            </a>
           </nav>
           <div className="header-actions">
             <button
@@ -573,6 +592,14 @@ export function App({
               chartDataset={dataset}
               onDataset={setMonthlyDataset}
               palette={preference.heatmapPalette}
+              onBack={() => showPage('workspace')}
+            />
+          )}
+          {page === 'quant' && (
+            <QuantPage
+              dataset={quantDataset}
+              chartDataset={dataset}
+              onDataset={setQuantDataset}
               onBack={() => showPage('workspace')}
             />
           )}

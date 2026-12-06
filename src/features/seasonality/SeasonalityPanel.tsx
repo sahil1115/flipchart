@@ -7,7 +7,7 @@ import { cellColors, legendGradient } from '../../correlation/heatmap';
 import type { HeatmapPalette } from '../../correlation/heatmap';
 import { downloadBlob, downloadText } from '../../import-export/export';
 import { exchangeDate } from '../../providers/twelve-data';
-import { MonthlyStockPicker } from './MonthlyStockPicker';
+import { StockPicker } from '../../components/StockPicker';
 import { drawSeasonality } from '../../seasonality/image';
 import {
   colourScale,
@@ -93,10 +93,13 @@ export function SeasonalityPanel({
         </div>
         <button onClick={onBack}>Back to chart</button>
       </div>
-      <MonthlyStockPicker
+      <StockPicker
         loaded={dataset}
         chartDataset={chartDataset}
         onDataset={onDataset}
+        searchLabel="Search stock for monthly returns"
+        loadLabel="Load monthly returns"
+        keptMessage="The monthly returns shown are unchanged."
       />
       {dataset ? (
         <MonthlyReturns

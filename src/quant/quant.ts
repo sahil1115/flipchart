@@ -1,0 +1,532 @@
+import type { Candle, TradingDate } from '../data/types';
+
+/**
+ * Plain statistics on a stock's period returns: expected value, variance, a
+ * confidence interval for the mean, the shape of the distribution against a
+ * normal curve, and correlation and least-squares beta against an index.
+ * Returns are simple price changes in percent (not log returns, and not total
+ * returns: dividends are not included).
+ */
+
+export type ReturnPeriod = 'daily' | 'weekly' | 'monthly';
+export const returnPeriods: ReturnPeriod[] = ['daily', 'weekly', 'monthly'];
+/** Periods in a year, used to scale per-period figures to a year. */
+export const periodsPerYear: Record<ReturnPeriod, number> = {
+  daily: 252,
+  weekly: 52,
+  monthly: 12,
+};
+export const periodNoun: Record<ReturnPeriod, [string, string]> = {
+  daily: ['day', 'days'],
+  weekly: ['week', 'weeks'],
+  monthly: ['month', 'months'],
+};
+/** Below this many returns the statistics are too noisy to show. */
+export const minimumReturns = 20;
+
+export class QuantError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'QuantError';
+  }
+}
+
+export interface PeriodClose {
+  /** Day, Monday of the week, or YYYY-MM. */
+  key: string;
+  /** The date of the last close in the period. */
+  date: TradingDate;
+  close: number;
+}
+export interface PeriodReturn {
+  key: string;
+  date: TradingDate;
+  /** Percent change from the previous period's last close. */
+  value: number;
+}
+
+const addDays = (date: string, days: number) => {
+  const day = new Date(`${date}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, 10);
+};
+/** Monday of the week the date falls in. */
+const weekOf = (date: string) => {
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return addDays(date, -((weekday + 6) % 7));
+};
+const previousMonth = (key: string) => {
+  const year = Number(key.slice(0, 4));
+  const month = Number(key.slice(5, 7));
+  return month === 1
+    ? `${year - 1}-12`
+    : `${year}-${String(month - 1).padStart(2, '0')}`;
+};
+export function periodKey(date: string, period: ReturnPeriod) {
+  return period === 'daily'
+    ? date
+    : period === 'weekly'
+      ? weekOf(date)
+      : date.slice(0, 7);
+}
+
+/**
+ * The first period that has not finished on `today`: today itself, this
+ * month, or this week (next week at a weekend, when this week is done).
+ */
+function firstOpenPeriod(today: string, period: ReturnPeriod) {
+  if (period !== 'weekly') return periodKey(today, period);
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+  return addDays(weekOf(today), weekday === 0 || weekday === 6 ? 7 : 0);
+}
+
+/**
+ * The last finalized close of each day, week or month. Provisional candles
+ * are ignored, and so is the period that contains `today` while it is still
+ * running.
+ */
+export function periodCloses(
+  candles: readonly Candle[],
+  period: ReturnPeriod,
+  today: string,
+): PeriodClose[] {
+  const current = firstOpenPeriod(today, period);
+  const closes = new Map<string, PeriodClose>();
+  for (const candle of candles) {
+    if (
+      candle.incomplete ||
+      !Number.isFinite(candle.close) ||
+      candle.close <= 0
+    )
+      continue;
+    const key = periodKey(candle.time, period);
+    if (key >= current) continue;
+    const existing = closes.get(key);
+    if (!existing || candle.time > existing.date)
+      closes.set(key, { key, date: candle.time, close: candle.close });
+  }
+  return [...closes.values()].sort((a, b) => a.key.localeCompare(b.key));
+}
+
+/** A one-session change this large (either way) is treated as suspect. */
+export const glitchFactor = 3;
+/** A glitch must come back to within this share of the price before it. */
+export const glitchReturnBand = 0.1;
+/** …within this many sessions. */
+export const glitchSessions = 5;
+export interface PriceCheck {
+  candles: Candle[];
+  /** Closes left out: they jumped by 3× or more and came straight back. */
+  dropped: TradingDate[];
+  /** Sessions with a 3× move that did not come back, e.g. an unadjusted split. */
+  suspect: TradingDate[];
+}
+
+/**
+ * Removes short runs of closes that jump by a factor of three or more and
+ * return to within 10% of the earlier price within five sessions. Yahoo's
+ * history has this kind of error (NIFTYBEES on 19–20 Dec 2019 is a tenth of
+ * its real price), and real prices do not do it. A 3× move that does not come
+ * back is kept, but reported, because it may be an unadjusted split.
+ */
+export function checkPrices(candles: readonly Candle[]): PriceCheck {
+  const sorted = [...candles].sort((a, b) => a.time.localeCompare(b.time));
+  const usable = (candle: Candle) =>
+    Number.isFinite(candle.close) && candle.close > 0;
+  const dropped = new Set<number>();
+  const suspect: TradingDate[] = [];
+  let last = sorted.findIndex(usable);
+  for (let index = last + 1; last >= 0 && index < sorted.length; index++) {
+    const candle = sorted[index]!;
+    if (!usable(candle)) continue;
+    const base = sorted[last]!.close;
+    const ratio = candle.close / base;
+    if (ratio >= glitchFactor || ratio <= 1 / glitchFactor) {
+      let back = -1;
+      for (
+        let ahead = index + 1;
+        ahead < sorted.length && ahead <= index + glitchSessions;
+        ahead++
+      ) {
+        const later = sorted[ahead]!;
+        if (
+          usable(later) &&
+          Math.abs(later.close / base - 1) <= glitchReturnBand
+        ) {
+          back = ahead;
+          break;
+        }
+      }
+      if (back > 0) {
+        for (let skip = index; skip < back; skip++) dropped.add(skip);
+        index = back - 1;
+        continue;
+      }
+      suspect.push(candle.time);
+    }
+    last = index;
+  }
+  return {
+    candles: sorted.filter((_, index) => !dropped.has(index)),
+    dropped: [...dropped].map((index) => sorted[index]!.time),
+    suspect,
+  };
+}
+
+/**
+ * Percent change between consecutive period closes. A week or month whose
+ * previous week or month is missing from the data gets no return; it is never
+ * bridged across the gap. Consecutive trading days are always adjacent.
+ */
+export function periodReturns(
+  closes: readonly PeriodClose[],
+  period: ReturnPeriod,
+): PeriodReturn[] {
+  const returns: PeriodReturn[] = [];
+  for (let index = 1; index < closes.length; index++) {
+    const before = closes[index - 1]!;
+    const current = closes[index]!;
+    const adjacent =
+      period === 'daily' ||
+      (period === 'weekly'
+        ? addDays(current.key, -7) === before.key
+        : previousMonth(current.key) === before.key);
+    if (adjacent)
+      returns.push({
+        key: current.key,
+        date: current.date,
+        value: 100 * (current.close / before.close - 1),
+      });
+  }
+  return returns;
+}
+
+const mean = (values: readonly number[]) =>
+  values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/** Standard normal CDF (Abramowitz and Stegun 7.1.26, error below 1.5e-7). */
+export function normalCdf(z: number) {
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const poly =
+    t *
+    (0.254829592 +
+      t *
+        (-0.284496736 +
+          t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+  const erf = 1 - poly * Math.exp(-x * x);
+  return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
+}
+export const normalDensity = (z: number) =>
+  Math.exp(-(z * z) / 2) / Math.sqrt(2 * Math.PI);
+
+/** z for a two-sided 95% interval. */
+export const z975 = 1.959963984540054;
+/**
+ * Two-sided 95% critical value of Student's t with `df` degrees of freedom,
+ * from the Cornish–Fisher expansion around the normal value. Within 0.0001 of
+ * the exact value from 10 degrees of freedom up; this page needs at least 19.
+ */
+export function tCritical(df: number) {
+  if (!Number.isFinite(df) || df < 1)
+    throw new RangeError('Degrees of freedom must be at least 1.');
+  const z = z975;
+  const z2 = z * z;
+  const g1 = (z2 * z + z) / 4;
+  const g2 = (5 * z2 ** 2 * z + 16 * z2 * z + 3 * z) / 96;
+  const g3 = (3 * z2 ** 3 * z + 19 * z2 ** 2 * z + 17 * z2 * z - 15 * z) / 384;
+  const g4 =
+    (79 * z2 ** 4 * z +
+      776 * z2 ** 3 * z +
+      1482 * z2 ** 2 * z -
+      1920 * z2 * z -
+      945 * z) /
+    92160;
+  return z + g1 / df + g2 / df ** 2 + g3 / df ** 3 + g4 / df ** 4;
+}
+
+export interface ExpectedValue {
+  /** E[X], percent per period. */
+  mean: number;
+  /** E[X] scaled to a year by periods per year (not compounded). */
+  annual: number;
+  up: { share: number; average: number | null; count: number };
+  down: { share: number; average: number | null; count: number };
+  flat: { share: number; count: number };
+}
+export interface Variance {
+  /** E[X²] in %². */
+  meanSquare: number;
+  /** (E[X])² in %². */
+  squaredMean: number;
+  /** E[X²] − (E[X])², dividing by n. */
+  variance: number;
+  /** √Var(X), percent per period. */
+  sd: number;
+  /** σ × √(periods per year). */
+  annualSd: number;
+}
+export interface ConfidenceInterval {
+  n: number;
+  mean: number;
+  /** Sample standard deviation (divides by n − 1). */
+  s: number;
+  standardError: number;
+  t: number;
+  low: number;
+  high: number;
+  annualLow: number;
+  annualHigh: number;
+  /** Where zero sits relative to the interval. */
+  verdict: 'above-zero' | 'below-zero' | 'includes-zero';
+}
+export interface TailCount {
+  /** Distance from the mean in standard deviations. */
+  z: number;
+  observed: number;
+  /** Count a normal distribution with the same mean and σ would give. */
+  expected: number;
+}
+export interface Distribution {
+  skewness: number;
+  /** Kurtosis minus 3: zero for a normal distribution, above zero for fat tails. */
+  excessKurtosis: number;
+  tails: TailCount[];
+  worst: PeriodReturn;
+  best: PeriodReturn;
+}
+export interface ReturnStatistics {
+  period: ReturnPeriod;
+  returns: PeriodReturn[];
+  expected: ExpectedValue;
+  variance: Variance;
+  interval: ConfidenceInterval;
+  distribution: Distribution;
+}
+
+/** Every single-stock statistic on the page, from its period returns. */
+export function returnStatistics(
+  returns: readonly PeriodReturn[],
+  period: ReturnPeriod,
+): ReturnStatistics {
+  const n = returns.length;
+  if (n < minimumReturns)
+    throw new QuantError(
+      `These statistics need at least ${minimumReturns} ${period} returns; this history has ${n}. Choose a longer history or a shorter return period.`,
+    );
+  const values = returns.map((item) => item.value);
+  const average = mean(values);
+  const deviations = values.map((value) => value - average);
+  const m2 = mean(deviations.map((value) => value ** 2));
+  const m3 = mean(deviations.map((value) => value ** 3));
+  const m4 = mean(deviations.map((value) => value ** 4));
+  const yearly = periodsPerYear[period];
+  const ups = values.filter((value) => value > 0);
+  const downs = values.filter((value) => value < 0);
+  const flats = n - ups.length - downs.length;
+  const sd = Math.sqrt(m2);
+  const s = Math.sqrt((m2 * n) / (n - 1));
+  const standardError = s / Math.sqrt(n);
+  const t = tCritical(n - 1);
+  const low = average - t * standardError;
+  const high = average + t * standardError;
+  const tails = [2, 3].map((z) => ({
+    z,
+    observed: deviations.filter((value) => Math.abs(value) > z * sd).length,
+    expected: n * 2 * (1 - normalCdf(z)),
+  }));
+  let worst = returns[0]!;
+  let best = returns[0]!;
+  for (const item of returns) {
+    if (item.value < worst.value) worst = item;
+    if (item.value > best.value) best = item;
+  }
+  return {
+    period,
+    returns: [...returns],
+    expected: {
+      mean: average,
+      annual: average * yearly,
+      up: {
+        share: (100 * ups.length) / n,
+        average: ups.length ? mean(ups) : null,
+        count: ups.length,
+      },
+      down: {
+        share: (100 * downs.length) / n,
+        average: downs.length ? mean(downs) : null,
+        count: downs.length,
+      },
+      flat: { share: (100 * flats) / n, count: flats },
+    },
+    variance: {
+      meanSquare: mean(values.map((value) => value ** 2)),
+      squaredMean: average ** 2,
+      variance: m2,
+      sd,
+      annualSd: sd * Math.sqrt(yearly),
+    },
+    interval: {
+      n,
+      mean: average,
+      s,
+      standardError,
+      t,
+      low,
+      high,
+      annualLow: low * yearly,
+      annualHigh: high * yearly,
+      verdict:
+        low > 0 ? 'above-zero' : high < 0 ? 'below-zero' : 'includes-zero',
+    },
+    distribution: {
+      skewness: m2 > 0 ? m3 / m2 ** 1.5 : 0,
+      excessKurtosis: m2 > 0 ? m4 / m2 ** 2 - 3 : 0,
+      tails,
+      worst,
+      best,
+    },
+  };
+}
+
+export interface HistogramBin {
+  from: number;
+  to: number;
+  count: number;
+  /** Count a normal distribution with the same mean and σ would put here. */
+  expected: number;
+  /** The end bins also hold everything beyond them. */
+  open: 'low' | 'high' | null;
+}
+/**
+ * Bins half a standard deviation wide (one when there are few returns),
+ * centred on the mean and reaching five standard deviations each side. The
+ * end bins also collect the rare returns beyond that, so none is dropped.
+ */
+export function histogram(stats: ReturnStatistics): HistogramBin[] {
+  const { mean: centre } = stats.expected;
+  const sd = stats.variance.sd;
+  const n = stats.returns.length;
+  if (!(sd > 0))
+    return [{ from: centre, to: centre, count: n, expected: n, open: null }];
+  const width = (n >= 200 ? 0.5 : 1) * sd;
+  const half = Math.round((5 * sd) / width);
+  const bins: HistogramBin[] = Array.from({ length: 2 * half }, (_, index) => {
+    const from = centre + (index - half) * width;
+    const to = from + width;
+    const open = index === 0 ? 'low' : index === 2 * half - 1 ? 'high' : null;
+    const lower = open === 'low' ? 0 : normalCdf((from - centre) / sd);
+    const upper = open === 'high' ? 1 : normalCdf((to - centre) / sd);
+    return { from, to, count: 0, expected: n * (upper - lower), open };
+  });
+  for (const { value } of stats.returns) {
+    const index = Math.floor((value - centre) / width) + half;
+    bins[Math.max(0, Math.min(bins.length - 1, index))]!.count++;
+  }
+  return bins;
+}
+
+export interface PairedReturn {
+  key: string;
+  date: TradingDate;
+  stock: number;
+  index: number;
+}
+export interface Regression {
+  n: number;
+  covariance: number;
+  stockSd: number;
+  indexSd: number;
+  /** Pearson correlation, −1 to +1. */
+  correlation: number;
+  /** Least-squares slope of stock returns on index returns. */
+  beta: number;
+  /** Intercept, percent per period. */
+  alpha: number;
+  annualAlpha: number;
+  /** Share of the stock's variance the index line explains, 0–1. */
+  rSquared: number;
+  points: PairedReturn[];
+}
+
+/**
+ * Stock and index returns over the same periods. Closes are matched on dates
+ * both have first, so each pair of returns spans exactly the same interval.
+ */
+export function pairedReturns(
+  stock: readonly PeriodClose[],
+  index: readonly PeriodClose[],
+  period: ReturnPeriod,
+): PairedReturn[] {
+  const indexByKey = new Map(index.map((item) => [item.key, item]));
+  const common = stock.filter((item) => indexByKey.has(item.key));
+  const stockReturns = periodReturns(common, period);
+  const indexReturns = new Map(
+    periodReturns(
+      common.map((item) => indexByKey.get(item.key)!),
+      period,
+    ).map((item) => [item.key, item.value]),
+  );
+  return stockReturns.flatMap((item) => {
+    const value = indexReturns.get(item.key);
+    return value === undefined
+      ? []
+      : [{ key: item.key, date: item.date, stock: item.value, index: value }];
+  });
+}
+
+/** Correlation and the least-squares line y = α + βx, y the stock and x the index. */
+export function regression(
+  points: readonly PairedReturn[],
+  period: ReturnPeriod,
+): Regression {
+  const n = points.length;
+  if (n < minimumReturns)
+    throw new QuantError(
+      `The stock and the index share only ${n} ${period} returns; at least ${minimumReturns} are needed.`,
+    );
+  const x = points.map((point) => point.index);
+  const y = points.map((point) => point.stock);
+  const xMean = mean(x);
+  const yMean = mean(y);
+  let sxy = 0;
+  let sxx = 0;
+  let syy = 0;
+  for (let i = 0; i < n; i++) {
+    sxy += (x[i]! - xMean) * (y[i]! - yMean);
+    sxx += (x[i]! - xMean) ** 2;
+    syy += (y[i]! - yMean) ** 2;
+  }
+  if (!(sxx > 0) || !(syy > 0))
+    throw new QuantError(
+      'The stock or the index did not move over this history, so there is no correlation to measure.',
+    );
+  const beta = sxy / sxx;
+  const alpha = yMean - beta * xMean;
+  const correlation = sxy / Math.sqrt(sxx * syy);
+  return {
+    n,
+    covariance: sxy / (n - 1),
+    stockSd: Math.sqrt(syy / (n - 1)),
+    indexSd: Math.sqrt(sxx / (n - 1)),
+    correlation,
+    beta,
+    alpha,
+    annualAlpha: alpha * periodsPerYear[period],
+    rSquared: correlation ** 2,
+    points: [...points],
+  };
+}
+
+/** Signed percent with `digits` decimals and a true minus, e.g. "+0.12%". */
+export function formatPercent(value: number, digits = 2, sign = true) {
+  const text = Math.abs(value).toFixed(digits);
+  if (Number(text) === 0) return `${(0).toFixed(digits)}%`;
+  return `${value < 0 ? '−' : sign ? '+' : ''}${text}%`;
+}
+/** Plain number with a true minus. */
+export function formatNumber(value: number, digits = 2) {
+  const text = Math.abs(value).toFixed(digits);
+  if (Number(text) === 0) return (0).toFixed(digits);
+  return `${value < 0 ? '−' : ''}${text}`;
+}

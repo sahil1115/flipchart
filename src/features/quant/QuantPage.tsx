@@ -1,0 +1,742 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
+import Papa from 'papaparse';
+import { GlassPanel } from '../../components/GlassPanel';
+import { StockPicker } from '../../components/StockPicker';
+import type { Dataset, TradingDate } from '../../data/types';
+import { downloadText } from '../../import-export/export';
+import { benchmarks } from '../../performance/performance';
+import { LiveSession } from '../../providers/live-session';
+import { exchangeDate } from '../../providers/twelve-data';
+import { ProviderError } from '../../providers/types';
+import {
+  YahooFinanceProvider,
+  yahooListing,
+} from '../../providers/yahoo-finance';
+import {
+  checkPrices,
+  formatNumber,
+  glitchFactor,
+  formatPercent,
+  histogram,
+  pairedReturns,
+  periodCloses,
+  periodNoun,
+  periodReturns,
+  periodsPerYear,
+  QuantError,
+  regression,
+  returnPeriods,
+  returnStatistics,
+} from '../../quant/quant';
+import type {
+  PriceCheck,
+  Regression,
+  ReturnPeriod,
+  ReturnStatistics,
+} from '../../quant/quant';
+import { IntervalBar, ReturnHistogram, ReturnScatter } from './QuantCharts';
+
+type Market = 'india' | 'us';
+/** Index funds to compare with, per market; the first is the default. */
+const indexChoices: Record<Market, { ticker: string; name: string }[]> = {
+  india: [benchmarks.nse],
+  us: [benchmarks.sp500, benchmarks.nasdaq100, benchmarks.dow],
+};
+const periodLabel: Record<ReturnPeriod, string> = {
+  daily: 'Daily',
+  weekly: 'Weekly',
+  monthly: 'Monthly',
+};
+
+const safeToday = (timezone: string | null) => {
+  try {
+    return exchangeDate(timezone);
+  } catch {
+    // A mistyped timezone in an imported file must not break the page.
+    return new Date().toISOString().slice(0, 10);
+  }
+};
+/** The market whose index funds fit this stock, if any. */
+function marketOf(dataset: Dataset): Market | null {
+  const { symbol, currency } = dataset.metadata.listing;
+  if (symbol.endsWith('.NS') || currency === 'INR') return 'india';
+  if (currency === 'USD') return 'us';
+  return null;
+}
+const dateText = (date: string) =>
+  new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T00:00:00Z`));
+const count = (value: number) => value.toLocaleString('en-US');
+
+/**
+ * Quant analysis: expected value, variance, a confidence interval for the
+ * average, the distribution against a normal curve, and correlation and beta
+ * against an index. It has its own stock and does not follow the Chart page.
+ */
+export function QuantPage({
+  dataset,
+  chartDataset,
+  onDataset,
+  onBack,
+}: {
+  dataset: Dataset | null;
+  chartDataset: Dataset | null;
+  onDataset: (dataset: Dataset) => void;
+  onBack: () => void;
+}) {
+  return (
+    <GlassPanel className="quant-panel" aria-labelledby="quant-title">
+      <div className="panel-heading">
+        <div>
+          <h2 id="quant-title">Quant analysis</h2>
+          <p className="small">
+            Six formulas from quant finance, worked out on one stock&apos;s
+            returns: expected value, variance, a confidence interval, the normal
+            curve, correlation and least squares. Choose a stock here; it is
+            separate from the Chart tab.
+          </p>
+        </div>
+        <button onClick={onBack}>Back to chart</button>
+      </div>
+      <StockPicker
+        loaded={dataset}
+        chartDataset={chartDataset}
+        onDataset={onDataset}
+        searchLabel="Search stock for quant analysis"
+        loadLabel="Load analysis"
+        keptMessage="The analysis shown is unchanged."
+        defaultYears={5}
+      />
+      {dataset ? (
+        <QuantResults key={dataset.metadata.id} dataset={dataset} />
+      ) : (
+        <p className="small" role="status">
+          No stock chosen yet. Search for one above, or copy the one from the
+          Chart tab.
+        </p>
+      )}
+    </GlassPanel>
+  );
+}
+
+function QuantResults({ dataset }: { dataset: Dataset }) {
+  const [period, setPeriod] = useState<ReturnPeriod>('daily');
+  const market = marketOf(dataset);
+  const choices = market ? indexChoices[market] : [];
+  const [indexTicker, setIndexTicker] = useState(choices[0]?.ticker ?? null);
+  const index = choices.find((choice) => choice.ticker === indexTicker) ?? null;
+  // The latest index load, kept with its ticker so a change of index shows
+  // nothing stale while the new one loads.
+  const [indexLoad, setIndexLoad] = useState<{
+    ticker: string;
+    data?: Dataset;
+    error?: string;
+  } | null>(null);
+  const current = indexLoad?.ticker === index?.ticker ? indexLoad : null;
+  const indexData = current?.data ?? null;
+  const indexError = current?.error ?? '';
+  const session = useMemo(
+    () => new LiveSession(new YahooFinanceProvider()),
+    [],
+  );
+  useEffect(() => () => session.cancel(), [session]);
+  const symbol = dataset.metadata.listing.symbol;
+  const today = safeToday(dataset.metadata.listing.timezone);
+  const from = dataset.metadata.coverage?.from ?? dataset.candles[0]?.time;
+
+  // The index history over the same dates, loaded once per index.
+  useEffect(() => {
+    if (!market || !index || !from) return;
+    let live = true;
+    const ticker = index.ticker;
+    const listing = yahooListing(index.ticker, market);
+    session
+      .load({
+        listing,
+        interval: 'daily',
+        adjustment: 'unknown',
+        from: from as TradingDate,
+        to: exchangeDate(listing.timezone),
+        accessProfile: session.accessProfile,
+      })
+      .then((loaded) => {
+        if (live) setIndexLoad({ ticker, data: loaded });
+      })
+      .catch((failure) => {
+        if (
+          !live ||
+          (failure instanceof ProviderError && failure.category === 'cancelled')
+        )
+          return;
+        setIndexLoad({
+          ticker,
+          error:
+            failure instanceof ProviderError
+              ? failure.message
+              : 'The index history could not be loaded.',
+        });
+      });
+    return () => {
+      live = false;
+    };
+  }, [market, index, from, session]);
+
+  // Obvious data errors are removed before any statistic, and reported.
+  const stockCheck = useMemo(() => checkPrices(dataset.candles), [dataset]);
+  const indexCheck = useMemo(
+    () => (indexData ? checkPrices(indexData.candles) : null),
+    [indexData],
+  );
+  const stockCloses = useMemo(
+    () => periodCloses(stockCheck.candles, period, today),
+    [stockCheck, period, today],
+  );
+  const analysis = useMemo(():
+    | { stats: ReturnStatistics; error?: undefined }
+    | { stats?: undefined; error: string } => {
+    try {
+      return {
+        stats: returnStatistics(periodReturns(stockCloses, period), period),
+      };
+    } catch (failure) {
+      if (failure instanceof QuantError) return { error: failure.message };
+      throw failure;
+    }
+  }, [stockCloses, period]);
+  const comparison = useMemo(():
+    | { fit: Regression; error?: undefined }
+    | { fit?: undefined; error: string }
+    | null => {
+    if (!indexCheck) return null;
+    try {
+      const pairs = pairedReturns(
+        stockCloses,
+        periodCloses(indexCheck.candles, period, today),
+        period,
+      );
+      return { fit: regression(pairs, period) };
+    } catch (failure) {
+      if (failure instanceof QuantError) return { error: failure.message };
+      throw failure;
+    }
+  }, [indexCheck, stockCloses, period, today]);
+
+  const noun = periodNoun[period];
+  const stats = analysis.stats;
+  const checks = [
+    ...checkNotes(symbol, stockCheck),
+    ...(index && indexCheck ? checkNotes(index.ticker, indexCheck) : []),
+  ];
+
+  function downloadCsv() {
+    if (!stats) return;
+    // An index return is written only where it spans the same dates as the
+    // stock's own return; around a missing close the pair spans longer.
+    const indexByKey = new Map(
+      comparison?.fit?.points.map((point) => [point.key, point]) ?? [],
+    );
+    const indexFor = (key: string, value: number) => {
+      const point = indexByKey.get(key);
+      return point && Math.abs(point.stock - value) < 1e-9
+        ? point.index
+        : undefined;
+    };
+    const round = (value: number | undefined) =>
+      value === undefined ? '' : Number(value.toFixed(6));
+    const csv = Papa.unparse(
+      {
+        fields: [
+          'Period end',
+          `${symbol} return %`,
+          ...(index && comparison?.fit ? [`${index.ticker} return %`] : []),
+        ],
+        data: stats.returns.map((item) => [
+          item.date,
+          round(item.value),
+          ...(index && comparison?.fit
+            ? [round(indexFor(item.key, item.value))]
+            : []),
+        ]),
+      },
+      { newline: '\r\n' },
+    );
+    downloadText(
+      csv,
+      `flipchart-${symbol}-${period}-returns-${stats.returns.at(-1)!.date}.csv`,
+      'text/csv;charset=utf-8',
+    );
+  }
+
+  return (
+    <div className="quant-results">
+      <div className="correlation-controls quant-controls">
+        <fieldset>
+          <legend>Return period</legend>
+          <div className="segmented">
+            {returnPeriods.map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={period === value}
+                onClick={() => setPeriod(value)}
+              >
+                {periodLabel[value]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        {choices.length > 0 && (
+          <label>
+            Compare with
+            <select
+              aria-label="Index to compare with"
+              value={indexTicker ?? ''}
+              onChange={(event) => setIndexTicker(event.target.value)}
+            >
+              {choices.map((choice) => (
+                <option key={choice.ticker} value={choice.ticker}>
+                  {choice.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      <p className="quant-subject">
+        <strong>{symbol}</strong>
+        {dataset.metadata.listing.name && (
+          <span> {dataset.metadata.listing.name}</span>
+        )}
+        {stats && (
+          <span className="small">
+            {' '}
+            · {count(stats.returns.length)} {period} returns,{' '}
+            {dateText(stats.returns[0]!.date)} –{' '}
+            {dateText(stats.returns.at(-1)!.date)} · price changes, dividends
+            not included
+          </span>
+        )}
+      </p>
+      {checks.map((note) => (
+        <p key={note} className="small quant-check" data-testid="quant-check">
+          <strong>Data check:</strong> {note}
+        </p>
+      ))}
+      {analysis.error ? (
+        <p role="alert">{analysis.error}</p>
+      ) : (
+        stats && (
+          <>
+            <div className="quant-grid" data-testid="quant-grid">
+              <ExpectedValueCard stats={stats} noun={noun} />
+              <VarianceCard stats={stats} noun={noun} />
+              <IntervalCard stats={stats} noun={noun} />
+              <DistributionCard stats={stats} noun={noun} period={period} />
+              <IndexCard
+                symbol={symbol}
+                index={index}
+                market={market}
+                comparison={comparison}
+                error={indexError}
+                noun={noun}
+              />
+            </div>
+            <div className="provider-actions quant-actions">
+              <button type="button" onClick={downloadCsv}>
+                Download returns CSV
+              </button>
+            </div>
+            <p className="small quant-footnote">
+              Returns are simple percent changes between period closes, as
+              supplied by the data source, without dividends. Yearly figures
+              multiply by {periodsPerYear[period]} (or its square root for
+              volatility); they are not compounded. The unfinished current{' '}
+              {noun[0]} is left out. Past statistics describe this history only;
+              they are not forecasts and not financial advice.
+            </p>
+          </>
+        )
+      )}
+    </div>
+  );
+}
+
+const dateList = (dates: string[]) =>
+  dates.length <= 4
+    ? dates.map(dateText).join(', ')
+    : `${dates.slice(0, 3).map(dateText).join(', ')} and ${dates.length - 3} more`;
+/** Plain-English notes on closes the price check removed or flagged. */
+function checkNotes(name: string, check: PriceCheck): string[] {
+  const notes: string[] = [];
+  if (check.dropped.length)
+    notes.push(
+      `${check.dropped.length} ${name} ${check.dropped.length === 1 ? 'close was' : 'closes were'} left out (${dateList(check.dropped)}): the price jumped ${glitchFactor}× or more and came straight back, which is a data error in the history.`,
+    );
+  if (check.suspect.length)
+    notes.push(
+      `${name} moved ${glitchFactor}× or more in one session on ${dateList(check.suspect)}. If that is a split the prices were not adjusted for, the figures around it are wrong.`,
+    );
+  return notes;
+}
+
+function Card({
+  id,
+  tag,
+  title,
+  formula,
+  children,
+  wide = false,
+}: {
+  id: string;
+  tag: string;
+  title: string;
+  formula: ReactNode;
+  children: ReactNode;
+  wide?: boolean;
+}) {
+  return (
+    <article
+      className={`quant-card${wide ? ' wide' : ''}`}
+      aria-labelledby={`${id}-title`}
+      data-testid={`quant-${id}`}
+    >
+      <p className="quant-tag">{tag}</p>
+      <h3 id={`${id}-title`}>{title}</h3>
+      <p className="quant-formula" aria-label={`Formula: ${tag}`}>
+        {formula}
+      </p>
+      {children}
+    </article>
+  );
+}
+function Facts({ rows }: { rows: [ReactNode, ReactNode][] }) {
+  return (
+    <dl className="quant-facts">
+      {rows.map(([label, value], i) => (
+        <div key={i}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ExpectedValueCard({
+  stats,
+  noun,
+}: {
+  stats: ReturnStatistics;
+  noun: [string, string];
+}) {
+  const { expected } = stats;
+  const yearly = periodsPerYear[stats.period];
+  const share = (value: number) => `${value.toFixed(1)}%`;
+  return (
+    <Card
+      id="expected"
+      tag="Expected value"
+      title={`Average ${stats.period} return`}
+      formula={
+        <>
+          E[X] = Σ <i>x</i> · <i>p</i>(<i>x</i>)
+        </>
+      }
+    >
+      <p className="quant-figure">
+        {formatPercent(expected.mean, 3)}
+        <span> per {noun[0]}</span>
+      </p>
+      <Facts
+        rows={[
+          [
+            `Up ${noun[1]}`,
+            `${share(expected.up.share)} · average ${expected.up.average === null ? '–' : formatPercent(expected.up.average)}`,
+          ],
+          [
+            `Down ${noun[1]}`,
+            `${share(expected.down.share)} · average ${expected.down.average === null ? '–' : formatPercent(expected.down.average)}`,
+          ],
+          ...(expected.flat.count
+            ? ([[`Flat ${noun[1]}`, share(expected.flat.share)]] as [
+                string,
+                string,
+              ][])
+            : []),
+          [`Over a year (× ${yearly})`, formatPercent(expected.annual, 1)],
+        ]}
+      />
+      <p className="quant-explain">
+        The average result if the same {noun[0]} were repeated many times: each
+        outcome times how often it happens. Up {noun[1]} times their average
+        size plus down {noun[1]} times theirs gives this figure.
+      </p>
+    </Card>
+  );
+}
+
+function VarianceCard({
+  stats,
+  noun,
+}: {
+  stats: ReturnStatistics;
+  noun: [string, string];
+}) {
+  const { variance } = stats;
+  const yearly = periodsPerYear[stats.period];
+  return (
+    <Card
+      id="variance"
+      tag="Variance"
+      title="How far returns swing"
+      formula={<>Var(X) = E[X²] − E[X]²</>}
+    >
+      <p className="quant-figure">
+        {formatPercent(variance.annualSd, 1, false)}
+        <span> volatility a year</span>
+      </p>
+      <Facts
+        rows={[
+          ['E[X²]', `${formatNumber(variance.meanSquare, 4)} %²`],
+          ['E[X]²', `${formatNumber(variance.squaredMean, 4)} %²`],
+          ['Var(X)', `${formatNumber(variance.variance, 4)} %²`],
+          [`σ = √Var, per ${noun[0]}`, formatPercent(variance.sd, 2, false)],
+          [`σ × √${yearly}`, formatPercent(variance.annualSd, 1, false)],
+        ]}
+      />
+      <p className="quant-explain">
+        Risk in one number. The average squared return minus the squared
+        average; its square root, σ, is the typical distance of a {noun[0]}
+        &apos;s return from the average.
+      </p>
+    </Card>
+  );
+}
+
+function IntervalCard({
+  stats,
+  noun,
+}: {
+  stats: ReturnStatistics;
+  noun: [string, string];
+}) {
+  const { interval } = stats;
+  const yearly = periodsPerYear[stats.period];
+  const verdict = {
+    'includes-zero': `The interval includes zero, so this history cannot rule out a true average of zero: the positive or negative average may be luck.`,
+    'above-zero': `The whole interval is above zero, so the average gain is unlikely to be chance alone over this history. It is still not a forecast.`,
+    'below-zero': `The whole interval is below zero, so the average loss is unlikely to be chance alone over this history. It is still not a forecast.`,
+  }[interval.verdict];
+  return (
+    <Card
+      id="interval"
+      tag="Confidence interval"
+      title="Is the average real?"
+      formula={
+        <>
+          <i>x̄</i> ± <i>t</i> · <i>s</i> / √<i>n</i>
+        </>
+      }
+    >
+      <p className="quant-figure">
+        {formatPercent(interval.low, 3)} to {formatPercent(interval.high, 3)}
+        <span> per {noun[0]}, 95%</span>
+      </p>
+      <IntervalBar interval={interval} unit={stats.period} />
+      <Facts
+        rows={[
+          ['n', count(interval.n)],
+          ['x̄ (average)', formatPercent(interval.mean, 3)],
+          ['s (sample σ, n − 1)', formatPercent(interval.s, 3, false)],
+          ['s / √n', formatPercent(interval.standardError, 4, false)],
+          [`t (${count(interval.n - 1)} df)`, interval.t.toFixed(3)],
+          [
+            `Over a year (× ${yearly})`,
+            `${formatPercent(interval.annualLow, 1)} to ${formatPercent(interval.annualHigh, 1)}`,
+          ],
+        ]}
+      />
+      <p className="quant-explain" data-testid="quant-verdict">
+        {verdict}
+      </p>
+    </Card>
+  );
+}
+
+function DistributionCard({
+  stats,
+  noun,
+  period,
+}: {
+  stats: ReturnStatistics;
+  noun: [string, string];
+  period: ReturnPeriod;
+}) {
+  const { distribution } = stats;
+  const bins = useMemo(() => histogram(stats), [stats]);
+  const [two, three] = distribution.tails as [
+    (typeof distribution.tails)[number],
+    (typeof distribution.tails)[number],
+  ];
+  return (
+    <Card
+      id="distribution"
+      tag="Normal distribution"
+      title="The shape of returns against the bell curve"
+      wide
+      formula={
+        <>
+          <i>f</i>(<i>x</i>) = e<sup>−(x−μ)²/2σ²</sup> / (σ√2π)
+        </>
+      }
+    >
+      <div className="quant-split">
+        <div>
+          <ReturnHistogram stats={stats} bins={bins} noun={noun} />
+          <p className="quant-legend small">
+            <span className="quant-key bar" aria-hidden="true" /> Actual{' '}
+            {noun[1]}
+            <span className="quant-key curve" aria-hidden="true" /> Normal curve
+            with the same average and σ
+          </p>
+        </div>
+        <div>
+          <Facts
+            rows={[
+              [
+                'Beyond 2σ',
+                `${count(two.observed)} ${noun[1]} (normal: ${two.expected.toFixed(1)})`,
+              ],
+              [
+                'Beyond 3σ',
+                `${count(three.observed)} ${noun[1]} (normal: ${three.expected.toFixed(1)})`,
+              ],
+              ['Excess kurtosis', formatNumber(distribution.excessKurtosis)],
+              ['Skewness', formatNumber(distribution.skewness)],
+              [
+                `Worst ${noun[0]}`,
+                `${formatPercent(distribution.worst.value)} · ${dateText(distribution.worst.date)}`,
+              ],
+              [
+                `Best ${noun[0]}`,
+                `${formatPercent(distribution.best.value)} · ${dateText(distribution.best.date)}`,
+              ],
+            ]}
+          />
+          <p className="quant-explain">
+            The bell curve behind most risk models. Real returns usually have
+            fatter tails: more big moves than the curve expects. Excess kurtosis
+            above zero says the same; negative skewness means the big moves lean
+            to the downside.
+          </p>
+          <p className="quant-explain">
+            <strong>Central limit theorem:</strong>{' '}
+            {period === 'monthly'
+              ? 'each month adds up about 21 daily returns, so its shape usually sits closer to the bell curve than daily returns do. Compare with Daily.'
+              : `switch the return period to Monthly. Each month adds up about 21 daily returns, and sums like that drift towards the bell curve, so the tails usually thin out.`}
+          </p>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function IndexCard({
+  symbol,
+  index,
+  market,
+  comparison,
+  error,
+  noun,
+}: {
+  symbol: string;
+  index: { ticker: string; name: string } | null;
+  market: Market | null;
+  comparison: { fit?: Regression; error?: string } | null;
+  error: string;
+  noun: [string, string];
+}) {
+  const fit = comparison?.fit;
+  const body = !market ? (
+    <p className="small" role="status">
+      There is no index to compare with for this listing&apos;s market.
+    </p>
+  ) : error ? (
+    <p role="alert">{error} Correlation and beta need the index history.</p>
+  ) : comparison?.error ? (
+    <p role="alert">{comparison.error}</p>
+  ) : !fit ? (
+    <p className="small" role="status">
+      Loading {index?.name} history…
+    </p>
+  ) : (
+    <div className="quant-split">
+      <ReturnScatter fit={fit} stockLabel={symbol} indexLabel={index!.ticker} />
+      <div className="quant-pair">
+        <section aria-labelledby="quant-correlation-title">
+          <p className="quant-tag">Correlation</p>
+          <h4 id="quant-correlation-title">Do they move together?</h4>
+          <p className="quant-formula">
+            ρ = Cov(X, Y) / (σ<sub>X</sub> σ<sub>Y</sub>)
+          </p>
+          <p className="quant-figure" data-testid="quant-correlation">
+            {formatNumber(fit.correlation)}
+          </p>
+          <Facts
+            rows={[
+              ['Cov(X, Y)', `${formatNumber(fit.covariance, 4)} %²`],
+              [`σ ${symbol}`, formatPercent(fit.stockSd, 2, false)],
+              [`σ ${index!.ticker}`, formatPercent(fit.indexSd, 2, false)],
+              ['Pairs', count(fit.n)],
+            ]}
+          />
+          <p className="quant-explain">
+            From −1 to +1: do the stock and the index move together? Near +1
+            they rise and fall as one; near 0 they are unrelated.
+          </p>
+        </section>
+        <section aria-labelledby="quant-beta-title">
+          <p className="quant-tag">Least squares</p>
+          <h4 id="quant-beta-title">Beta: the line through the cloud</h4>
+          <p className="quant-formula">
+            <i>y</i> = α + β<i>x</i>, β = Cov(X, Y) / Var(X)
+          </p>
+          <p className="quant-figure" data-testid="quant-beta">
+            β {formatNumber(fit.beta)}
+          </p>
+          <Facts
+            rows={[
+              [
+                `α per ${noun[0]}`,
+                `${formatPercent(fit.alpha, 3)} (${formatPercent(fit.annualAlpha, 1)} a year)`,
+              ],
+              ['R² = ρ²', formatNumber(fit.rSquared)],
+            ]}
+          />
+          <p className="quant-explain">
+            The straight line that best fits the dots. A 1% move in{' '}
+            {index!.ticker} came with about {formatNumber(fit.beta)}% in{' '}
+            {symbol} on average. R² is the share of {symbol}&apos;s swings the
+            line explains; α is the average return left over.
+          </p>
+        </section>
+      </div>
+    </div>
+  );
+  return (
+    <Card
+      id="index"
+      tag="Correlation · least squares"
+      title={index ? `${symbol} against ${index.name}` : 'Against the market'}
+      wide
+      formula={<>X = index return, Y = stock return</>}
+    >
+      {body}
+    </Card>
+  );
+}

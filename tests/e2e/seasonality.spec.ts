@@ -496,6 +496,7 @@ test('the tab follows Performance and starts empty on a phone', async ({
     'Sector rotation',
     'Performance',
     'Monthly returns',
+    'Quant analysis',
   ]);
   await openMonthly(page);
   await expect(

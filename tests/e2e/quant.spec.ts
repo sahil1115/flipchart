@@ -1,0 +1,321 @@
+import { expect, test } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { yahooSearch } from '../fixtures/yahoo-finance';
+test.use({ serviceWorkers: 'block' });
+
+/** The app's "today" in these tests: a Wednesday in the middle of January. */
+const today = new Date('2025-01-15T12:00:00Z');
+/** Index returns repeat this pattern; every stock moves exactly twice as much. */
+const pattern = [1, -0.5, 0.3, -0.8, 0.6];
+/** One bad index close, at a tenth of the real price, as Yahoo sometimes has. */
+const glitch = '2024-06-12';
+
+function yahooDaily(symbol: string, from: string, to: string) {
+  const index = ['SPY', 'QQQ', 'DIA', 'NIFTYBEES.NS'].includes(symbol);
+  const india = symbol.endsWith('.NS');
+  const timestamp: number[] = [];
+  const close: number[] = [];
+  let level = 100;
+  for (
+    const day = new Date(`${from}T00:00:00Z`);
+    day <= new Date(`${to}T00:00:00Z`);
+    day.setUTCDate(day.getUTCDate() + 1)
+  ) {
+    if ([0, 6].includes(day.getUTCDay())) continue;
+    // The same return on the same date whatever range is requested.
+    const move = pattern[Math.round(day.getTime() / 86_400_000) % 5]!;
+    if (timestamp.length) level *= 1 + ((index ? 1 : 2) * move) / 100;
+    timestamp.push(
+      Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 9) /
+        1000,
+    );
+    const date = day.toISOString().slice(0, 10);
+    close.push(
+      Number((index && date === glitch ? level / 10 : level).toFixed(8)),
+    );
+  }
+  return {
+    chart: {
+      error: null,
+      result: [
+        {
+          meta: {
+            symbol,
+            currency: india ? 'INR' : 'USD',
+            exchangeName: india ? 'NSI' : 'NMS',
+            exchangeTimezoneName: india ? 'Asia/Kolkata' : 'America/New_York',
+            instrumentType: index ? 'ETF' : 'EQUITY',
+            dataGranularity: '1d',
+            longName: `${symbol} Ltd`,
+          },
+          timestamp,
+          indicators: {
+            quote: [
+              {
+                open: close,
+                high: close.map((value) => value * 1.01),
+                low: close.map((value) => value * 0.99),
+                close,
+                volume: close.map(() => 1000),
+              },
+            ],
+          },
+        },
+      ],
+    },
+  };
+}
+
+/** Routes Yahoo search and history; the result records every history call. */
+async function start(
+  page: Page,
+  failing: (symbol: string) => boolean = () => false,
+) {
+  await page.clock.setFixedTime(today);
+  const requested: { symbol: string; from: string; to: string }[] = [];
+  await page.route('**/api/yahoo/search?*', (route) =>
+    route.fulfill({
+      json: yahooSearch(
+        { symbol: 'AAPL', exchange: 'NMS', name: 'Apple Inc.' },
+        { symbol: 'MSFT', exchange: 'NMS', name: 'Microsoft Corporation' },
+        {
+          symbol: 'RELIANCE.NS',
+          exchange: 'NSI',
+          name: 'Reliance Industries Limited',
+        },
+      ),
+    }),
+  );
+  await page.route('**/api/yahoo/history?*', (route: Route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const item = {
+      symbol: params.get('symbol')!,
+      from: params.get('from')!,
+      to: params.get('to')!,
+    };
+    requested.push(item);
+    if (failing(item.symbol))
+      return route.fulfill({
+        status: 429,
+        json: { error: { message: 'Too many requests.' } },
+      });
+    return route.fulfill({
+      json: yahooDaily(item.symbol, item.from, item.to),
+    });
+  });
+  await page.goto('/');
+  return requested;
+}
+async function openQuant(page: Page) {
+  await page.getByRole('link', { name: 'Quant analysis', exact: true }).click();
+  await expect(page).toHaveURL(/#quant$/);
+  await expect(
+    page.getByRole('heading', { name: 'Quant analysis', exact: true }),
+  ).toBeVisible();
+}
+async function chooseStock(
+  page: Page,
+  country: 'us' | 'india',
+  query: string,
+  button: RegExp,
+) {
+  await page.getByLabel('Country').selectOption(country);
+  await page.getByLabel('Search stock for quant analysis').fill(query);
+  await page.getByRole('button', { name: button }).click();
+  await page.getByRole('button', { name: 'Load analysis' }).click();
+  await expect(page.getByTestId('quant-grid')).toBeVisible();
+}
+const subject = (page: Page) => page.locator('.quant-subject');
+const noOverflow = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+test('loads a stock with its index and works out each formula', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const requested = await start(page);
+  await openQuant(page);
+  await expect(
+    page.getByRole('status').filter({ hasText: 'No stock chosen yet' }),
+  ).toBeVisible();
+  expect(requested).toEqual([]);
+
+  await chooseStock(page, 'us', 'apple', /^AAPL · NASDAQ/);
+  // Five years by default, a month earlier for warm-up; the index over the same dates.
+  await expect
+    .poll(() => requested)
+    .toEqual([
+      { symbol: 'AAPL', from: '2019-12-11', to: '2025-01-15' },
+      { symbol: 'SPY', from: '2019-12-11', to: '2025-01-15' },
+    ]);
+  await expect(subject(page)).toContainText('AAPL');
+  await expect(subject(page)).toContainText('daily returns');
+  for (const id of ['expected', 'variance', 'interval', 'distribution'])
+    await expect(page.getByTestId(`quant-${id}`)).toBeVisible();
+  await expect(page.getByTestId('quant-expected')).toContainText(
+    'Average daily return',
+  );
+  await expect(page.getByTestId('quant-expected')).toContainText(
+    'E[X] = Σ x · p(x)',
+  );
+  await expect(page.getByTestId('quant-variance')).toContainText(
+    'Var(X) = E[X²] − E[X]²',
+  );
+  await expect(page.getByTestId('quant-interval')).toContainText('t (');
+  await expect(page.getByTestId('quant-verdict')).toHaveText(
+    /^The (interval includes zero|whole interval is (above|below) zero)/,
+  );
+  await expect(
+    page.getByTestId('quant-distribution').locator('svg rect.quant-bar'),
+  ).toHaveCount(20);
+
+  // The stock moves exactly twice as much as the index every day.
+  const indexCard = page.getByTestId('quant-index');
+  await expect(indexCard).toContainText('AAPL against S&P 500 (SPY)');
+  await expect(page.getByTestId('quant-beta')).toHaveText('β 2.00');
+  await expect(page.getByTestId('quant-correlation')).toHaveText('1.00');
+  await expect(indexCard).toContainText('R² = ρ²1.00');
+  await expect(indexCard.locator('svg circle').first()).toBeVisible();
+  // The bad index close is left out, and the page says so.
+  await expect(page.getByTestId('quant-check')).toHaveText(
+    'Data check: 1 SPY close was left out (12 Jun 2024): the price jumped 3× or more and came straight back, which is a data error in the history.',
+  );
+
+  // Return periods reuse the loaded history.
+  await page.getByRole('button', { name: 'Weekly', exact: true }).click();
+  await expect(subject(page)).toContainText('weekly returns');
+  await expect(page.getByTestId('quant-expected')).toContainText(
+    'Average weekly return',
+  );
+  await expect(page.getByTestId('quant-distribution')).toContainText(
+    'Beyond 2σ',
+  );
+  await page.getByRole('button', { name: 'Monthly', exact: true }).click();
+  await expect(subject(page)).toContainText('monthly returns');
+  await expect(page.getByTestId('quant-expected')).toContainText('per month');
+  // Monthly returns: 2020-01 to 2024-12, the unfinished month left out.
+  await expect(subject(page)).toContainText('60 monthly returns');
+  await expect(subject(page)).toContainText('31 Dec 2024');
+  expect(requested).toHaveLength(2);
+
+  // Another index loads its own history.
+  await page.getByLabel('Index to compare with').selectOption('QQQ');
+  await expect(indexCard).toContainText('AAPL against Nasdaq-100 (QQQ)');
+  await expect(page.getByTestId('quant-beta')).toBeVisible();
+  expect(requested.at(-1)).toEqual({
+    symbol: 'QQQ',
+    from: '2019-12-11',
+    to: '2025-01-15',
+  });
+});
+
+test('downloads the returns with the matching index returns', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await start(page);
+  await openQuant(page);
+  await chooseStock(page, 'us', 'apple', /^AAPL · NASDAQ/);
+  await expect(page.getByTestId('quant-beta')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download returns CSV' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe(
+    'flipchart-AAPL-daily-returns-2025-01-14.csv',
+  );
+  const rows = readFileSync((await file.path())!, 'utf8')
+    .trim()
+    .split('\r\n');
+  expect(rows[0]).toBe('Period end,AAPL return %,SPY return %');
+  const count = Number(
+    (await subject(page).innerText())
+      .match(/([\d,]+) daily returns/)![1]!
+      .replace(',', ''),
+  );
+  expect(rows).toHaveLength(count + 1);
+  const values = rows.slice(1).map((row) => row.split(','));
+  // Every index return is exactly half the stock's, except around the bad
+  // close: no index value on that day, and none on the next, whose index
+  // return would span two days.
+  for (const [date, stock, index] of values) {
+    if (date === '2024-06-12' || date === '2024-06-13') {
+      expect(index).toBe('');
+      continue;
+    }
+    expect(Number(index)).toBeCloseTo(Number(stock) / 2, 5);
+  }
+  expect(values[0]![0]).toBe('2019-12-12');
+  expect(values.at(-1)![0]).toBe('2025-01-14');
+});
+
+test('an Indian stock is compared with the Nifty 50 fund', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const requested = await start(page);
+  await openQuant(page);
+  await page.getByLabel('History length').selectOption('3');
+  await chooseStock(page, 'india', 'reliance', /^RELIANCE\.NS · NSE/);
+  await expect(page.getByTestId('quant-index')).toContainText(
+    'RELIANCE.NS against Nifty 50 (NIFTYBEES)',
+  );
+  await expect(page.getByTestId('quant-beta')).toHaveText('β 2.00');
+  expect(requested.map((item) => item.symbol)).toEqual([
+    'RELIANCE.NS',
+    'NIFTYBEES.NS',
+  ]);
+  expect(requested[0]!.from).toBe('2021-12-11');
+  await expect(
+    page.getByLabel('Index to compare with').locator('option'),
+  ).toHaveText(['Nifty 50 (NIFTYBEES)']);
+});
+
+test('a failed index load keeps the other formulas', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await start(page, (symbol) => symbol === 'SPY');
+  await openQuant(page);
+  await chooseStock(page, 'us', 'apple', /^AAPL · NASDAQ/);
+  await expect(
+    page.getByTestId('quant-index').getByRole('alert'),
+  ).toContainText('Correlation and beta need the index history.');
+  await expect(page.getByTestId('quant-expected')).toContainText('per day');
+  await expect(page.getByTestId('quant-beta')).toHaveCount(0);
+});
+
+test('has its own stock, separate from the Chart tab, and fits a phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await start(page);
+  const tabs = await page
+    .getByRole('navigation', { name: 'Pages' })
+    .getByRole('link')
+    .allInnerTexts();
+  expect(tabs.slice(-2)).toEqual(['Monthly returns', 'Quant analysis']);
+  await page.getByRole('button', { name: /Try Demo/ }).click();
+  const summary = page.getByRole('region', { name: 'Dataset summary' });
+  await expect(summary).toContainText('FLIP');
+
+  await openQuant(page);
+  expect(await noOverflow(page)).toBe(true);
+  await chooseStock(page, 'us', 'apple', /^AAPL · NASDAQ/);
+  await expect(page.getByTestId('quant-beta')).toHaveText('β 2.00');
+  await expect(
+    page.getByTestId('quant-distribution').locator('svg'),
+  ).toBeVisible();
+  expect(await noOverflow(page)).toBe(true);
+
+  // The Chart tab still shows its own stock.
+  await page.getByRole('button', { name: 'Back to chart' }).click();
+  await expect(summary).toContainText('FLIP');
+  await expect(summary).not.toContainText('AAPL');
+
+  // Its stock can be copied across once.
+  await openQuant(page);
+  await expect(subject(page)).toContainText('AAPL');
+  await page
+    .getByRole('button', { name: 'Copy FLIP from the Chart tab' })
+    .click();
+  await expect(subject(page)).toContainText('FLIP');
+  await expect(page.getByTestId('quant-expected')).toBeVisible();
+  expect(await noOverflow(page)).toBe(true);
+});

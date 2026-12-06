@@ -3308,6 +3308,253 @@ html[data-theme='glass-light'][data-reduced-effects='true']
   }
 }
 
+/* Quant analysis page */
+.quant-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin: 16px 0 24px;
+  padding: 24px;
+}
+.quant-panel .panel-heading {
+  margin-bottom: 0;
+}
+.quant-panel .panel-heading p {
+  max-width: 68ch;
+  margin: 6px 0 0;
+}
+.quant-results {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.quant-controls {
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, 240px), max-content)
+  );
+  margin: 0;
+}
+.quant-subject {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.quant-subject .small {
+  color: var(--muted-text);
+}
+.quant-check {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  background: var(--surface-opaque);
+  color: var(--text);
+}
+.quant-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.quant-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface-opaque);
+}
+.quant-card.wide {
+  grid-column: 1 / -1;
+}
+.quant-card h3,
+.quant-card h4 {
+  margin: 0;
+  font-size: calc(16px * var(--text-scale, 1));
+  font-weight: 650;
+}
+.quant-tag {
+  margin: 0;
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-text);
+}
+.quant-formula {
+  margin: 0;
+  font-family: 'Cambria Math', Cambria, 'Times New Roman', serif;
+  font-size: calc(17px * var(--text-scale, 1));
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.quant-figure {
+  margin: 0;
+  font-size: calc(24px * var(--text-scale, 1));
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.quant-figure span {
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 400;
+  color: var(--muted-text);
+}
+.quant-facts {
+  display: grid;
+  margin: 0;
+}
+.quant-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--border);
+  font-size: calc(13px * var(--text-scale, 1));
+}
+.quant-facts dt {
+  color: var(--muted-text);
+}
+.quant-facts dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.quant-explain {
+  margin: 0;
+  font-size: calc(13px * var(--text-scale, 1));
+  line-height: 1.5;
+  color: var(--muted-text);
+}
+.quant-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.quant-split > div {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.quant-pair {
+  display: grid;
+  gap: 20px;
+}
+.quant-pair section {
+  display: grid;
+  gap: 8px;
+}
+.quant-chart {
+  width: 100%;
+  min-width: 0;
+}
+.quant-chart svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.quant-chart text {
+  font-size: calc(11px * var(--text-scale, 1));
+  fill: var(--muted-text);
+}
+.quant-chart .quant-axis-title {
+  font-weight: 600;
+  fill: var(--text);
+}
+.quant-grid-line line {
+  stroke: var(--border);
+}
+.quant-axis {
+  stroke: var(--muted-text);
+}
+.quant-bar {
+  fill: var(--accent);
+  opacity: 0.5;
+}
+.quant-bar.active {
+  opacity: 0.9;
+}
+.quant-hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+.quant-normal {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+.quant-points circle {
+  fill: var(--accent);
+  fill-opacity: 0.35;
+}
+.quant-fit {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+.quant-zero {
+  stroke: var(--muted-text);
+  stroke-dasharray: 3 3;
+}
+.quant-interval {
+  fill: var(--accent);
+  opacity: 0.35;
+}
+.quant-mean {
+  fill: var(--accent);
+  stroke: var(--surface-opaque);
+  stroke-width: 2;
+}
+.quant-readout,
+.quant-legend {
+  margin: 0;
+  color: var(--muted-text);
+}
+.quant-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.quant-key {
+  display: inline-block;
+  width: 16px;
+  height: 10px;
+}
+.quant-key.bar {
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.5;
+}
+.quant-key.curve {
+  height: 0;
+  border-top: 2px dashed var(--text);
+}
+.quant-actions {
+  margin: 0;
+}
+.quant-footnote {
+  max-width: 90ch;
+  margin: 0;
+  color: var(--muted-text);
+}
+@media (max-width: 1100px) {
+  .quant-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .quant-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 680px) {
+  .quant-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Monthly returns heatmap on the Chart page */
 .seasonality-panel {
   display: grid;
@@ -3327,32 +3574,32 @@ html[data-theme='glass-light'][data-reduced-effects='true']
   width: max-content;
   max-width: 100%;
 }
-.seasonality-picker {
+.stock-picker {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 0;
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: var(--control-radius);
 }
-.seasonality-picker .seasonality-search {
+.stock-picker .stock-picker-search {
   grid-column: span 2;
 }
-.seasonality-picker .seasonality-status,
-.seasonality-picker .seasonality-results {
+.stock-picker .stock-picker-status,
+.stock-picker .stock-picker-results {
   grid-column: 1 / -1;
   margin: 0;
 }
-.seasonality-picker .provider-actions {
+.stock-picker .provider-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   align-items: center;
 }
 @media (max-width: 760px) {
-  .seasonality-picker {
+  .stock-picker {
     grid-template-columns: minmax(0, 1fr);
   }
-  .seasonality-picker .seasonality-search {
+  .stock-picker .stock-picker-search {
     grid-column: 1 / -1;
   }
 }
@@ -4399,7 +4646,8 @@ html #settings-menu {
 }
 
 /* Five page tabs no longer fit beside the brand and data pill on tablets. */
-@media (max-width: 960px) {
+/* Six page tabs need about 1140px on one line; below that they wrap. */
+@media (max-width: 1160px) {
   .app-shell .app-header {
     flex-wrap: wrap;
     gap: 10px 12px;
@@ -4424,7 +4672,13 @@ html #settings-menu {
   .seasonality-panel {
     padding: 16px;
   }
-  .seasonality-picker {
+  .stock-picker {
     padding: 12px;
+  }
+  .quant-panel {
+    padding: 16px;
+  }
+  .quant-card {
+    padding: 14px;
   }
 }

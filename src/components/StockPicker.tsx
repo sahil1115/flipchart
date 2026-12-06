@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Dataset, Listing, TradingDate } from '../../data/types';
-import { LiveSession } from '../../providers/live-session';
-import { exchangeDate, MAX_PROVIDER_BARS } from '../../providers/twelve-data';
-import { ProviderError } from '../../providers/types';
-import type { HistoryRequest } from '../../providers/types';
-import { YahooFinanceProvider } from '../../providers/yahoo-finance';
+import type { Dataset, Listing, TradingDate } from '../data/types';
+import { LiveSession } from '../providers/live-session';
+import { exchangeDate, MAX_PROVIDER_BARS } from '../providers/twelve-data';
+import { ProviderError } from '../providers/types';
+import type { HistoryRequest } from '../providers/types';
+import { YahooFinanceProvider } from '../providers/yahoo-finance';
 
 const countries = {
   india: {
@@ -18,7 +18,7 @@ const countries = {
 } as const;
 type Country = keyof typeof countries;
 const spans = [3, 5, 10, 15] as const;
-type Span = (typeof spans)[number];
+export type Span = (typeof spans)[number];
 
 const listingLabel = (listing: Listing) =>
   `${listing.symbol} · ${listing.exchange ?? listing.mic ?? 'Exchange unavailable'}`;
@@ -54,20 +54,32 @@ function request(
 }
 
 /**
- * Finds a stock and loads its daily history for the Monthly returns page. It
- * has its own Yahoo session, so choosing a stock here never changes the Chart
- * page, and the Chart page never changes this one.
+ * Finds a stock and loads its daily history for a page that keeps its own
+ * stock (Monthly returns, Quant analysis). Each picker has its own Yahoo
+ * session, so choosing a stock here never changes the Chart page, and the
+ * Chart page never changes this one.
  */
-export function MonthlyStockPicker({
+export function StockPicker({
   loaded,
   chartDataset,
   onDataset,
+  searchLabel,
+  loadLabel,
+  keptMessage,
+  defaultYears = 10,
 }: {
   /** The stock currently shown on this page. */
   loaded: Dataset | null;
   /** The Chart page's stock, offered as a one-time copy, never as a link. */
   chartDataset: Dataset | null;
   onDataset: (dataset: Dataset) => void;
+  /** Accessible name of the search box, unique on the page. */
+  searchLabel: string;
+  /** Text of the load button, e.g. "Load monthly returns". */
+  loadLabel: string;
+  /** Said after a failed load when results are already shown. */
+  keptMessage: string;
+  defaultYears?: Span;
 }) {
   const session = useMemo(
     () => new LiveSession(new YahooFinanceProvider()),
@@ -77,7 +89,7 @@ export function MonthlyStockPicker({
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Listing[]>([]);
   const [selected, setSelected] = useState<Listing | null>(null);
-  const [years, setYears] = useState<Span>(10);
+  const [years, setYears] = useState<Span>(defaultYears);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -98,7 +110,7 @@ export function MonthlyStockPicker({
           setError('');
           setStatus(
             matches.length
-              ? `${matches.length} stock/ETF matches. Select one, then Load monthly returns.`
+              ? `${matches.length} stock/ETF matches. Select one, then ${loadLabel}.`
               : 'No supported stock/ETF matches. Try another symbol or company name.',
           );
         })
@@ -118,7 +130,7 @@ export function MonthlyStockPicker({
       generation.current = current + 1;
       session.cancelSearch();
     };
-  }, [query, country, selected, session]);
+  }, [query, country, selected, session, loadLabel]);
 
   async function load() {
     if (!selected) return;
@@ -143,7 +155,7 @@ export function MonthlyStockPicker({
       setError(safeError(failure));
       setStatus(
         loaded
-          ? 'History was not loaded. The monthly returns shown are unchanged.'
+          ? `History was not loaded. ${keptMessage}`
           : 'History was not loaded.',
       );
     } finally {
@@ -160,7 +172,7 @@ export function MonthlyStockPicker({
 
   return (
     <form
-      className="correlation-controls seasonality-picker"
+      className="correlation-controls stock-picker"
       onSubmit={(event) => {
         event.preventDefault();
         void load();
@@ -189,10 +201,10 @@ export function MonthlyStockPicker({
           ))}
         </select>
       </label>
-      <label className="seasonality-search">
+      <label className="stock-picker-search">
         Stock
         <input
-          aria-label="Search stock for monthly returns"
+          aria-label={searchLabel}
           placeholder={countries[country].placeholder}
           maxLength={80}
           autoComplete="off"
@@ -224,17 +236,17 @@ export function MonthlyStockPicker({
         </select>
       </label>
       {status && (
-        <p className="small seasonality-status" role="status">
+        <p className="small stock-picker-status" role="status">
           {status}
         </p>
       )}
       {error && (
-        <p className="seasonality-status" role="alert">
+        <p className="stock-picker-status" role="alert">
           {error}
         </p>
       )}
       {results.length > 0 && (
-        <ul className="provider-results seasonality-results">
+        <ul className="provider-results stock-picker-results">
           {results.map((listing) => (
             <li key={listing.id}>
               <button
@@ -244,7 +256,7 @@ export function MonthlyStockPicker({
                   setSelected(listing);
                   setResults([listing]);
                   setStatus(
-                    'Stock selected. Choose Load monthly returns to request its history.',
+                    `Stock selected. Choose ${loadLabel} to request its history.`,
                   );
                 }}
               >
@@ -257,7 +269,7 @@ export function MonthlyStockPicker({
       )}
       <div className="provider-actions">
         <button className="primary" type="submit" disabled={!selected || busy}>
-          Load monthly returns
+          {loadLabel}
         </button>
         {copyable && (
           <button
