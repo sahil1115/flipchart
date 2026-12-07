@@ -13,6 +13,8 @@ import {
   regression,
   returnStatistics,
   tCritical,
+  valueAtRisk,
+  volatilityDrag,
 } from './quant';
 import type { PeriodClose, PeriodReturn } from './quant';
 
@@ -275,6 +277,76 @@ describe('histogram', () => {
       'monthly',
     );
     expect(histogram(stats)).toHaveLength(10);
+  });
+});
+
+describe('value at risk', () => {
+  // 25 returns, mean 0.66, population σ 3.5825; reference figures from NumPy.
+  const values = [
+    -10, -6, -4, -3, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1, 1, 1.5, 2, 2, 2.5, 3, 3,
+    3.5, 4, 4, 4.5, 5, 6,
+  ];
+  const stats = returnStatistics(returnsOf([...values].reverse()), 'daily');
+  const [ninetyFive, ninetyNine] = valueAtRisk(stats);
+
+  it('reads the historical figure off the returns, interpolating', () => {
+    // Position (25 − 1) × 5% = 1.2: −6 plus 0.2 of the way to −4.
+    expect(ninetyFive!.oneIn).toBe(20);
+    expect(ninetyFive!.historical).toBeCloseTo(-5.6, 10);
+    expect(ninetyNine!.oneIn).toBe(100);
+    expect(ninetyNine!.historical).toBeCloseTo(-9.04, 10);
+  });
+
+  it('averages the returns beyond it for the expected shortfall', () => {
+    expect(ninetyFive!.shortfall).toBeCloseTo(-8, 10);
+    expect(ninetyNine!.shortfall).toBeCloseTo(-10, 10);
+  });
+
+  it('sets the normal-curve figure and counts the returns below it', () => {
+    expect(ninetyFive!.normal).toBeCloseTo(-5.232709640500045, 6);
+    expect(ninetyNine!.normal).toBeCloseTo(-7.674171697650811, 6);
+    expect(ninetyFive!.breaches).toBe(2);
+    expect(ninetyNine!.breaches).toBe(1);
+    expect(ninetyFive!.expectedBreaches).toBeCloseTo(1.25, 10);
+    expect(ninetyNine!.expectedBreaches).toBeCloseTo(0.25, 10);
+  });
+
+  it('marks the 1-in-100 figure unreliable below 100 returns', () => {
+    expect(ninetyFive!.reliable).toBe(true);
+    expect(ninetyNine!.reliable).toBe(false);
+    const long = returnStatistics(
+      returnsOf(Array.from({ length: 100 }, (_, i) => (i % 7) - 3)),
+      'daily',
+    );
+    expect(valueAtRisk(long)[1]!.reliable).toBe(true);
+  });
+});
+
+describe('volatility drag', () => {
+  it('shows that +10% then −10% loses money', () => {
+    const stats = returnStatistics(
+      returnsOf(Array.from({ length: 20 }, (_, i) => (i % 2 ? -10 : 10))),
+      'monthly',
+    );
+    const drag = volatilityDrag(stats);
+    expect(drag.mean).toBeCloseTo(0, 12);
+    // σ² = 100 %², so σ²/2 = 0.5%.
+    expect(drag.drag).toBeCloseTo(0.5, 12);
+    expect(drag.estimate).toBeCloseTo(-0.5, 12);
+    // Each pair multiplies by 1.1 × 0.9 = 0.99.
+    expect(drag.compound).toBeCloseTo(100 * (Math.sqrt(0.99) - 1), 10);
+    expect(drag.averageYear).toBeCloseTo(0, 10);
+    expect(drag.compoundYear).toBeCloseTo(100 * (0.99 ** 6 - 1), 10);
+  });
+
+  it('has no drag when every return is the same', () => {
+    const drag = volatilityDrag(
+      returnStatistics(returnsOf(Array(30).fill(1)), 'daily'),
+    );
+    expect(drag.drag).toBeCloseTo(0, 12);
+    expect(drag.compound).toBeCloseTo(1, 10);
+    expect(drag.compoundYear).toBeCloseTo(drag.averageYear, 8);
+    expect(drag.averageYear).toBeCloseTo(100 * (1.01 ** 252 - 1), 8);
   });
 });
 

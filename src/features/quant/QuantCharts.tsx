@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { RefObject } from 'react';
+import type { PointerEvent, RefObject } from 'react';
 import { formatNumber, formatPercent, normalDensity } from '../../quant/quant';
 import type {
   ConfidenceInterval,
   HistogramBin,
   Regression,
   ReturnStatistics,
+  RiskLevel,
 } from '../../quant/quant';
 
 /** The element's width, clamped, so SVG text stays the same size on phones. */
@@ -313,6 +314,331 @@ export function ReturnScatter({
           the edge so the rest stay readable; all are in the figures.
         </p>
       )}
+    </div>
+  );
+}
+
+const shortDate = (date: string, withDay = true) =>
+  new Intl.DateTimeFormat('en-GB', {
+    ...(withDay ? { day: 'numeric' } : {}),
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T00:00:00Z`));
+
+interface LabelledLine {
+  key: string;
+  className: string;
+  value: number;
+  label: string;
+}
+
+/**
+ * The worst 5% of returns as a dot plot, one dot per period, with the
+ * historical and the normal-curve Value at Risk drawn across it.
+ */
+export function TailDots({
+  stats,
+  level,
+  cutoff,
+  noun,
+}: {
+  stats: ReturnStatistics;
+  /** The VaR level drawn as lines. */
+  level: RiskLevel;
+  /** Returns at or below this (the 95% historical VaR) are shown. */
+  cutoff: number;
+  noun: [string, string];
+}) {
+  const [host, width] = useWidth(560);
+  const margin = { left: 12, right: 12, bottom: 30 };
+  const plotWidth = width - margin.left - margin.right;
+  const tail = stats.returns
+    .filter((item) => item.value <= cutoff)
+    .sort((a, b) => a.value - b.value);
+  const values = tail.map((item) => item.value);
+  const lowest = Math.min(...values, level.normal, level.historical);
+  const highest = Math.max(cutoff, level.normal, level.historical);
+  const pad = (highest - lowest || 1) * 0.06;
+  const low = lowest - pad;
+  const high = highest + pad;
+  const x = (value: number) =>
+    margin.left + ((value - low) / (high - low)) * plotWidth;
+  // Each line's label sits on its outer side, kept inside the chart; if the
+  // two would still touch, they go on two rows.
+  const [leftLine, rightLine] = [
+    {
+      key: 'normal',
+      className: 'quant-normal',
+      value: level.normal,
+      label: `Normal ${formatPercent(level.normal)}`,
+    },
+    {
+      key: 'actual',
+      className: 'quant-var',
+      value: level.historical,
+      label: `Actual ${formatPercent(level.historical)}`,
+    },
+  ].sort((a, b) => a.value - b.value) as [LabelledLine, LabelledLine];
+  const textWidth = (text: string) => text.length * 6.6;
+  const leftEnd = Math.max(
+    x(leftLine.value) - 4,
+    margin.left + textWidth(leftLine.label),
+  );
+  const rightStart = Math.min(
+    x(rightLine.value) + 4,
+    width - margin.right - textWidth(rightLine.label),
+  );
+  const twoRows = rightStart < leftEnd + 8;
+  const top = twoRows ? 40 : 26;
+  const labels = [
+    { line: leftLine, x: leftEnd, y: twoRows ? 14 : top - 12, anchor: 'end' },
+    { line: rightLine, x: rightStart, y: top - 12, anchor: 'start' },
+  ] as const;
+  // Stack dots that share a column; shrink them when a column grows too tall.
+  const maxStack = Math.round(Math.min(240, Math.max(140, width * 0.45)));
+  const stack = (radius: number) => {
+    const step = 2 * radius + 1;
+    const counts = new Map<number, number>();
+    return tail.map((item) => {
+      const column = Math.round(x(item.value) / step);
+      const row = counts.get(column) ?? 0;
+      counts.set(column, row + 1);
+      return row;
+    });
+  };
+  let radius = 4;
+  let rows = stack(radius);
+  const tallest = () => Math.max(0, ...rows) + 1;
+  while (radius > 1.5 && tallest() * (2 * radius + 1) > maxStack) {
+    radius -= 0.5;
+    rows = stack(radius);
+  }
+  const step = 2 * radius + 1;
+  // Many equal returns can still overflow; their dots then overlap.
+  const rise = Math.min(step, (maxStack - step) / Math.max(1, tallest() - 1));
+  const stackHeight = (tallest() - 1) * rise + step;
+  const height = top + Math.max(60, stackHeight) + margin.bottom;
+  const base = height - margin.bottom;
+  const dotX = (value: number) => Math.round(x(value) / step) * step;
+  const dotY = (index: number) => base - radius - 1 - rows[index]! * rise;
+  const ticks = niceTicks(low, high, width < 420 ? 3 : 5);
+  const tickStep = ticks.length > 1 ? ticks[1]! - ticks[0]! : 1;
+  const [hover, setHover] = useState<number | null>(null);
+  const active = hover === null ? null : tail[hover]!;
+  return (
+    <div className="quant-chart" ref={host}>
+      <svg
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={`The worst ${tail.length} ${noun[1]}, one dot each. One ${noun[0]} in ${level.oneIn} was worse than ${formatPercent(level.historical)}; a normal curve says ${formatPercent(level.normal)}. The worst was ${formatPercent(values[0] ?? 0)}.`}
+        onPointerLeave={() => setHover(null)}
+      >
+        <line
+          className="quant-axis"
+          x1={margin.left}
+          x2={width - margin.right}
+          y1={base}
+          y2={base}
+        />
+        {ticks.map((tick) => (
+          <text
+            key={tick}
+            className="quant-tick"
+            x={x(tick)}
+            y={base + 18}
+            textAnchor="middle"
+          >
+            {tickLabel(tick, tickStep)}
+          </text>
+        ))}
+        {tail.map((item, index) => (
+          <circle
+            key={item.key}
+            className={`quant-dot${item.value <= level.historical ? ' beyond' : ''}${hover === index ? ' active' : ''}`}
+            cx={dotX(item.value)}
+            cy={dotY(index)}
+            r={radius}
+          />
+        ))}
+        {labels.map(({ line, x: labelX, y: labelY, anchor }) => (
+          <g key={line.key}>
+            <line
+              className={line.className}
+              x1={x(line.value)}
+              x2={x(line.value)}
+              y1={top - 6}
+              y2={base}
+            />
+            <text
+              className="quant-line-label"
+              x={labelX}
+              y={labelY}
+              textAnchor={anchor}
+            >
+              {line.label}
+            </text>
+          </g>
+        ))}
+        {tail.map((item, index) => (
+          <circle
+            key={item.key}
+            className="quant-hit"
+            cx={dotX(item.value)}
+            cy={dotY(index)}
+            r={Math.max(radius + 2, 6)}
+            onPointerEnter={() => setHover(index)}
+            onPointerDown={() => setHover(index)}
+          >
+            <title>{`${shortDate(item.date)}: ${formatPercent(item.value)}`}</title>
+          </circle>
+        ))}
+      </svg>
+      <p className="quant-readout small" aria-live="polite">
+        {active
+          ? `${shortDate(active.date)}: ${formatPercent(active.value)}${active.value <= level.historical ? `, at or beyond the 1-in-${level.oneIn} figure` : ''}.`
+          : `Each dot is one of the worst ${noun[1]}: the ${tail.length.toLocaleString('en-US')} at or below the 1-in-20 figure, ${formatPercent(cutoff)}. Point at one to read it.`}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Growth of 100 at the actual returns against every period earning the
+ * average return: the gap between the two lines is the volatility drag.
+ */
+export function GrowthLines({
+  stats,
+  noun,
+}: {
+  stats: ReturnStatistics;
+  noun: [string, string];
+}) {
+  const [host, width] = useWidth(520);
+  const height = width < 420 ? 190 : 210;
+  const margin = { left: 44, right: 12, top: 12, bottom: 28 };
+  const plotWidth = width - margin.left - margin.right;
+  const plotHeight = height - margin.top - margin.bottom;
+  const { returns } = stats;
+  const average = 1 + stats.expected.mean / 100;
+  const actual = [100];
+  const steady = [100];
+  for (const item of returns) {
+    actual.push(actual.at(-1)! * (1 + item.value / 100));
+    steady.push(steady.at(-1)! * average);
+  }
+  const lowest = Math.min(...actual, ...steady);
+  const highest = Math.max(...actual, ...steady);
+  const ticks = niceTicks(lowest, highest, 4);
+  const low = Math.min(lowest, ticks[0]!);
+  const high = Math.max(highest, ticks.at(-1)!);
+  const x = (index: number) =>
+    margin.left + (index / Math.max(1, returns.length)) * plotWidth;
+  const y = (value: number) =>
+    margin.top + (1 - (value - low) / (high - low || 1)) * plotHeight;
+  const path = (series: number[]) =>
+    series
+      .map(
+        (value, index) =>
+          `${index ? 'L' : 'M'}${x(index).toFixed(1)},${y(value).toFixed(1)}`,
+      )
+      .join(' ');
+  const [hover, setHover] = useState<number | null>(null);
+  const pick = (event: PointerEvent<SVGSVGElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const position = ((event.clientX - box.left) / box.width) * width;
+    const index = Math.round(
+      ((position - margin.left) / plotWidth) * returns.length,
+    );
+    setHover(Math.max(1, Math.min(returns.length, index)));
+  };
+  const end = returns.length;
+  const shown = hover ?? end;
+  const label = (value: number) =>
+    value >= 1000
+      ? Math.round(value).toLocaleString('en-US')
+      : value.toFixed(0);
+  return (
+    <div className="quant-chart" ref={host}>
+      <svg
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={`Growth of 100 over ${returns.length} ${noun[1]}: ${label(actual[end]!)} at the actual returns, ${label(steady[end]!)} if every ${noun[0]} had earned the average.`}
+        onPointerMove={pick}
+        onPointerDown={pick}
+        onPointerLeave={() => setHover(null)}
+      >
+        {ticks.map((tick) => (
+          <g key={tick} className="quant-grid-line">
+            <line
+              x1={margin.left}
+              x2={width - margin.right}
+              y1={y(tick)}
+              y2={y(tick)}
+            />
+            <text x={margin.left - 6} y={y(tick)} dy="0.32em" textAnchor="end">
+              {label(tick)}
+            </text>
+          </g>
+        ))}
+        <path className="quant-normal" d={path(steady)} />
+        <path className="quant-growth" d={path(actual)} />
+        {hover !== null && (
+          <g>
+            <line
+              className="quant-zero"
+              x1={x(hover)}
+              x2={x(hover)}
+              y1={margin.top}
+              y2={margin.top + plotHeight}
+            />
+            <circle
+              className="quant-mean"
+              cx={x(hover)}
+              cy={y(actual[hover]!)}
+              r={4}
+            />
+            <circle
+              className="quant-steady"
+              cx={x(hover)}
+              cy={y(steady[hover]!)}
+              r={4}
+            />
+          </g>
+        )}
+        <text
+          className="quant-tick"
+          x={margin.left}
+          y={height - 8}
+          textAnchor="start"
+        >
+          {shortDate(returns[0]!.date, false)}
+        </text>
+        <text
+          className="quant-tick"
+          x={width - margin.right}
+          y={height - 8}
+          textAnchor="end"
+        >
+          {shortDate(returns.at(-1)!.date, false)}
+        </text>
+      </svg>
+      <p className="quant-legend small">
+        <span className="quant-legend-item">
+          <span className="quant-key line" aria-hidden="true" /> Actual
+        </span>
+        <span className="quant-legend-item">
+          <span className="quant-key curve" aria-hidden="true" /> Every{' '}
+          {noun[0]} at the average
+        </span>
+      </p>
+      <p className="quant-readout small" aria-live="polite">
+        {`${hover === null ? 'At the end' : shortDate(returns[shown - 1]!.date)}, 100 had become ${label(actual[shown]!)}, against ${label(steady[shown]!)} at the average.`}
+      </p>
     </div>
   );
 }

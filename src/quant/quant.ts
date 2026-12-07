@@ -3,7 +3,8 @@ import type { Candle, TradingDate } from '../data/types';
 /**
  * Plain statistics on a stock's period returns: expected value, variance, a
  * confidence interval for the mean, the shape of the distribution against a
- * normal curve, and correlation and least-squares beta against an index.
+ * normal curve, Value at Risk, volatility drag, and correlation and
+ * least-squares beta against an index.
  * Returns are simple price changes in percent (not log returns, and not total
  * returns: dividends are not included).
  */
@@ -424,6 +425,101 @@ export function histogram(stats: ReturnStatistics): HistogramBin[] {
     bins[Math.max(0, Math.min(bins.length - 1, index))]!.count++;
   }
   return bins;
+}
+
+/**
+ * The q-quantile of sorted values, interpolating between neighbours, as
+ * Excel's PERCENTILE.INC and NumPy's default percentile do.
+ */
+function quantile(sorted: readonly number[], q: number) {
+  const position = (sorted.length - 1) * q;
+  const below = Math.floor(position);
+  const above = Math.min(sorted.length - 1, below + 1);
+  return (
+    sorted[below]! + (position - below) * (sorted[above]! - sorted[below]!)
+  );
+}
+
+export interface RiskLevel {
+  /** One period in this many is worse: 20 (95%) or 100 (99%). */
+  oneIn: 20 | 100;
+  /** Historical VaR: the return at the 1-in-`oneIn` quantile, percent. */
+  historical: number;
+  /** The same quantile of a normal curve with the history's mean and σ. */
+  normal: number;
+  /** Expected shortfall: the average of the returns at or below `historical`. */
+  shortfall: number;
+  /** Returns below the normal figure… */
+  breaches: number;
+  /** …and how many a normal distribution would put there, n / oneIn. */
+  expectedBreaches: number;
+  /** False when the history has fewer than `oneIn` returns. */
+  reliable: boolean;
+}
+/** z of the standard normal 1 in 20 and 1 in 100 from the bottom. */
+const lowerTailZ = { 20: 1.6448536269514722, 100: 2.3263478740408408 };
+
+/**
+ * Value at Risk at 95% and 99%: the return that one period in 20, or in 100,
+ * was worse than. Historical VaR reads it off the returns themselves; normal
+ * VaR is μ − zσ for a bell curve with the same mean and σ. Expected shortfall
+ * is the average return at or beyond the historical figure.
+ */
+export function valueAtRisk(stats: ReturnStatistics): RiskLevel[] {
+  const values = stats.returns.map((item) => item.value);
+  const sorted = [...values].sort((a, b) => a - b);
+  const n = sorted.length;
+  const { mean: average } = stats.expected;
+  const { sd } = stats.variance;
+  return ([20, 100] as const).map((oneIn) => {
+    const historical = quantile(sorted, 1 / oneIn);
+    const normal = average - lowerTailZ[oneIn] * sd;
+    return {
+      oneIn,
+      historical,
+      normal,
+      shortfall: mean(sorted.filter((value) => value <= historical)),
+      breaches: values.filter((value) => value < normal).length,
+      expectedBreaches: n / oneIn,
+      reliable: n >= oneIn,
+    };
+  });
+}
+
+export interface VolatilityDrag {
+  /** x̄, percent per period. */
+  mean: number;
+  /** σ²/2 in percent per period (σ is in percent, so σ²/200). */
+  drag: number;
+  /** x̄ − σ²/2: Itô's estimate of the compound rate. */
+  estimate: number;
+  /** The actual compound (geometric mean) rate per period, percent. */
+  compound: number;
+  /** (1 + x̄)^N − 1: a year of average periods, compounded. */
+  averageYear: number;
+  /** (1 + compound rate)^N − 1: a year at the actual compound rate. */
+  compoundYear: number;
+}
+
+/**
+ * How much the swings cost: by Itô's lemma, d ln S = dS/S − ½σ² dt, so the
+ * compound growth rate is about the average return minus σ²/2.
+ */
+export function volatilityDrag(stats: ReturnStatistics): VolatilityDrag {
+  const yearly = periodsPerYear[stats.period];
+  const average = stats.expected.mean;
+  const drag = stats.variance.variance / 200;
+  const logMean = mean(
+    stats.returns.map((item) => Math.log1p(item.value / 100)),
+  );
+  return {
+    mean: average,
+    drag,
+    estimate: average - drag,
+    compound: 100 * Math.expm1(logMean),
+    averageYear: 100 * ((1 + average / 100) ** yearly - 1),
+    compoundYear: 100 * Math.expm1(yearly * logMean),
+  };
 }
 
 export interface PairedReturn {

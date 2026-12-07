@@ -28,14 +28,23 @@ import {
   regression,
   returnPeriods,
   returnStatistics,
+  valueAtRisk,
+  volatilityDrag,
 } from '../../quant/quant';
 import type {
   PriceCheck,
   Regression,
   ReturnPeriod,
   ReturnStatistics,
+  RiskLevel,
 } from '../../quant/quant';
-import { IntervalBar, ReturnHistogram, ReturnScatter } from './QuantCharts';
+import {
+  GrowthLines,
+  IntervalBar,
+  ReturnHistogram,
+  ReturnScatter,
+  TailDots,
+} from './QuantCharts';
 
 type Market = 'india' | 'us';
 /** Index funds to compare with, per market; the first is the default. */
@@ -95,10 +104,10 @@ export function QuantPage({
         <div>
           <h2 id="quant-title">Quant analysis</h2>
           <p className="small">
-            Six formulas from quant finance, worked out on one stock&apos;s
-            returns: expected value, variance, a confidence interval, the normal
-            curve, correlation and least squares. Choose a stock here; it is
-            separate from the Chart tab.
+            Eight formulas from quant finance, worked out on one stock&apos;s
+            returns: expected value, variance, a confidence interval, Itô&apos;s
+            lemma, Value at Risk, the normal curve, correlation and least
+            squares. Choose a stock here; it is separate from the Chart tab.
           </p>
         </div>
         <button onClick={onBack}>Back to chart</button>
@@ -336,6 +345,12 @@ function QuantResults({ dataset }: { dataset: Dataset }) {
               <ExpectedValueCard stats={stats} noun={noun} />
               <VarianceCard stats={stats} noun={noun} />
               <IntervalCard stats={stats} noun={noun} />
+              <DragCard stats={stats} noun={noun} />
+              <RiskCard
+                stats={stats}
+                noun={noun}
+                currency={dataset.metadata.listing.currency ?? null}
+              />
               <DistributionCard stats={stats} noun={noun} period={period} />
               <IndexCard
                 symbol={symbol}
@@ -355,9 +370,12 @@ function QuantResults({ dataset }: { dataset: Dataset }) {
               Returns are simple percent changes between period closes, as
               supplied by the data source, without dividends. Yearly figures
               multiply by {periodsPerYear[period]} (or its square root for
-              volatility); they are not compounded. The unfinished current{' '}
-              {noun[0]} is left out. Past statistics describe this history only;
-              they are not forecasts and not financial advice.
+              volatility); they are not compounded, except on the Itô&apos;s
+              lemma card, which compounds to show the difference. Value at Risk
+              reads the 1-in-20 and 1-in-100 returns off the history,
+              interpolating between neighbours. The unfinished current {noun[0]}{' '}
+              is left out. Past statistics describe this history only; they are
+              not forecasts and not financial advice.
             </p>
           </>
         )
@@ -391,17 +409,21 @@ function Card({
   formula,
   children,
   wide = false,
+  double = false,
 }: {
   id: string;
   tag: string;
   title: string;
   formula: ReactNode;
   children: ReactNode;
+  /** The whole row. */
   wide?: boolean;
+  /** Two columns of the grid (the whole row when there are two or fewer). */
+  double?: boolean;
 }) {
   return (
     <article
-      className={`quant-card${wide ? ' wide' : ''}`}
+      className={`quant-card${wide ? ' wide' : double ? ' double' : ''}`}
       aria-labelledby={`${id}-title`}
       data-testid={`quant-${id}`}
     >
@@ -568,6 +590,174 @@ function IntervalCard({
   );
 }
 
+function DragCard({
+  stats,
+  noun,
+}: {
+  stats: ReturnStatistics;
+  noun: [string, string];
+}) {
+  const drag = useMemo(() => volatilityDrag(stats), [stats]);
+  const yearly = periodsPerYear[stats.period];
+  const gap = drag.averageYear - drag.compoundYear;
+  return (
+    <Card
+      id="drag"
+      tag="Itô's lemma"
+      title="What the swings cost"
+      formula={
+        <>
+          d ln <i>S</i> = d<i>S</i>/<i>S</i> − ½σ² d<i>t</i>
+        </>
+      }
+    >
+      <p className="quant-figure">
+        {formatPercent(drag.compoundYear, 1)}
+        <span>
+          {' '}
+          a year compounded, not {formatPercent(drag.averageYear, 1)}
+        </span>
+      </p>
+      <GrowthLines stats={stats} noun={noun} />
+      <Facts
+        rows={[
+          [`x̄, average ${noun[0]}`, formatPercent(drag.mean, 3)],
+          ['σ²/2, the drag', formatPercent(-drag.drag, 3)],
+          ['x̄ − σ²/2', formatPercent(drag.estimate, 3)],
+          [`Actual compound ${noun[0]}`, formatPercent(drag.compound, 3)],
+          [
+            `${yearly} average ${noun[1]}, compounded`,
+            formatPercent(drag.averageYear, 1),
+          ],
+          [
+            `${yearly} actual ${noun[1]}, compounded`,
+            formatPercent(drag.compoundYear, 1),
+          ],
+        ]}
+      />
+      <p className="quant-explain">
+        +10% then −10% leaves 0.99, not 1. In a random world the second-order
+        term does not vanish: the compound rate is about the average minus σ²/2,
+        so the more a stock swings, the further its growth falls behind its
+        average {noun[0]}. Here that cost {formatNumber(gap, 1)} points a year.
+      </p>
+    </Card>
+  );
+}
+
+/** ₹1,00,000 for rupees, otherwise 10,000 of the listing's currency. */
+function moneyAtRisk(currency: string | null, loss: number) {
+  if (!currency || !(loss < 0)) return null;
+  const amount = currency === 'INR' ? 100_000 : 10_000;
+  try {
+    const money = new Intl.NumberFormat(
+      currency === 'INR' ? 'en-IN' : 'en-US',
+      { style: 'currency', currency, maximumFractionDigits: 0 },
+    );
+    return {
+      label: `On ${money.format(amount)}`,
+      value: `${money.format((amount * -loss) / 100)} lost or more`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function RiskCard({
+  stats,
+  noun,
+  currency,
+}: {
+  stats: ReturnStatistics;
+  noun: [string, string];
+  currency: string | null;
+}) {
+  const [ninetyFive, ninetyNine] = useMemo(
+    () => valueAtRisk(stats),
+    [stats],
+  ) as [RiskLevel, RiskLevel];
+  // The 1-in-100 figure needs at least 100 returns to mean anything.
+  const main = ninetyNine.reliable ? ninetyNine : ninetyFive;
+  const { worst } = stats.distribution;
+  const money = moneyAtRisk(currency, main.historical);
+  const fatter = main.breaches > 1.25 * main.expectedBreaches;
+  return (
+    <Card
+      id="risk"
+      tag="Value at Risk"
+      title={`How bad is a bad ${noun[0]}?`}
+      double
+      formula={
+        <>
+          <i>P</i>(loss &gt; VaR<sub>99</sub>) = 1%
+        </>
+      }
+    >
+      <div className="quant-split">
+        <div>
+          <p className="quant-figure">
+            {formatPercent(main.historical)}
+            <span>
+              {' '}
+              or worse, 1 {noun[0]} in {main.oneIn}
+            </span>
+          </p>
+          <TailDots
+            stats={stats}
+            level={main}
+            cutoff={ninetyFive.historical}
+            noun={noun}
+          />
+          <p className="quant-legend small">
+            <span className="quant-legend-item">
+              <span className="quant-key rule" aria-hidden="true" /> Actual 1 in{' '}
+              {main.oneIn}
+            </span>
+            <span className="quant-legend-item">
+              <span className="quant-key curve" aria-hidden="true" /> Normal
+              curve with the same average and σ
+            </span>
+          </p>
+        </div>
+        <div>
+          <Facts
+            rows={[
+              [
+                `Actual, 1 ${noun[0]} in ${main.oneIn}`,
+                formatPercent(main.historical),
+              ],
+              [`Normal curve, 1 in ${main.oneIn}`, formatPercent(main.normal)],
+              ['Average beyond it (shortfall)', formatPercent(main.shortfall)],
+              [
+                `${noun[1][0]!.toUpperCase()}${noun[1].slice(1)} below the normal figure`,
+                `${count(main.breaches)} (normal: ${main.expectedBreaches.toFixed(1)})`,
+              ],
+              main === ninetyNine
+                ? [
+                    `1 ${noun[0]} in 20, actual · normal`,
+                    `${formatPercent(ninetyFive.historical)} · ${formatPercent(ninetyFive.normal)}`,
+                  ]
+                : [`1 ${noun[0]} in 100`, `needs at least 100 ${noun[1]}`],
+              ...(money
+                ? ([[money.label, money.value]] as [string, string][])
+                : []),
+            ]}
+          />
+          <p className="quant-explain">
+            The loss to expect 1 {noun[0]} in {main.oneIn}. Not the worst{' '}
+            {noun[0]}: on the {noun[1]} beyond it the average was{' '}
+            {formatPercent(main.shortfall)}, and the worst was{' '}
+            {formatPercent(worst.value)} on {dateText(worst.date)}.{' '}
+            {fatter
+              ? `The normal-curve figure was beaten ${count(main.breaches)} times, not ${main.expectedBreaches.toFixed(1)}: fat tails make it too small.`
+              : `The normal-curve figure was beaten ${count(main.breaches)} times against ${main.expectedBreaches.toFixed(1)} expected.`}
+          </p>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 function DistributionCard({
   stats,
   noun,
@@ -599,10 +789,14 @@ function DistributionCard({
         <div>
           <ReturnHistogram stats={stats} bins={bins} noun={noun} />
           <p className="quant-legend small">
-            <span className="quant-key bar" aria-hidden="true" /> Actual{' '}
-            {noun[1]}
-            <span className="quant-key curve" aria-hidden="true" /> Normal curve
-            with the same average and σ
+            <span className="quant-legend-item">
+              <span className="quant-key bar" aria-hidden="true" /> Actual{' '}
+              {noun[1]}
+            </span>
+            <span className="quant-legend-item">
+              <span className="quant-key curve" aria-hidden="true" /> Normal
+              curve with the same average and σ
+            </span>
           </p>
         </div>
         <div>

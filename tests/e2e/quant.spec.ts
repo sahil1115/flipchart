@@ -151,7 +151,14 @@ test('loads a stock with its index and works out each formula', async ({
     ]);
   await expect(subject(page)).toContainText('AAPL');
   await expect(subject(page)).toContainText('daily returns');
-  for (const id of ['expected', 'variance', 'interval', 'distribution'])
+  for (const id of [
+    'expected',
+    'variance',
+    'interval',
+    'drag',
+    'risk',
+    'distribution',
+  ])
     await expect(page.getByTestId(`quant-${id}`)).toBeVisible();
   await expect(page.getByTestId('quant-expected')).toContainText(
     'Average daily return',
@@ -169,6 +176,49 @@ test('loads a stock with its index and works out each formula', async ({
   await expect(
     page.getByTestId('quant-distribution').locator('svg rect.quant-bar'),
   ).toHaveCount(20);
+
+  // Value at Risk: the stock's worst day is always −1.6% (twice −0.8%), so
+  // the 1-in-100 and 1-in-20 days and the shortfall are all exactly that.
+  const risk = page.getByTestId('quant-risk');
+  await expect(risk).toContainText('P(loss > VaR99) = 1%');
+  await expect(risk.locator('.quant-figure')).toHaveText(
+    '−1.60% or worse, 1 day in 100',
+  );
+  await expect(risk).toContainText('Average beyond it (shortfall)−1.60%');
+  await expect(risk).toContainText(/1 day in 20, actual · normal−1\.60% · −/);
+  await expect(risk).toContainText('On $10,000$160 lost or more');
+  // Thin tails: nothing falls below the normal-curve figure.
+  await expect(risk).toContainText('Days below the normal figure0 (normal:');
+  const dots = await risk.locator('circle.quant-dot').count();
+  expect(dots).toBeGreaterThan(10);
+  await expect(risk.locator('.quant-readout')).toContainText(
+    `the ${dots} at or below the 1-in-20 figure, −1.60%`,
+  );
+  await expect(risk.locator('line.quant-var')).toHaveCount(1);
+
+  // Itô's lemma: swings make the compound year smaller than the average one.
+  const drag = page.getByTestId('quant-drag');
+  await expect(drag).toContainText('d ln S = dS/S − ½σ² dt');
+  const headline = await drag.locator('.quant-figure').innerText();
+  const [compounded, average] = [...headline.matchAll(/([+−])([\d.]+)%/g)].map(
+    ([, sign, value]) => (sign === '−' ? -1 : 1) * Number(value),
+  );
+  expect(headline).toMatch(/a year compounded, not/);
+  expect(compounded!).toBeLessThan(average!);
+  await expect(drag.locator('path.quant-growth')).toHaveCount(1);
+  await expect(drag).toContainText('σ²/2, the drag−0.0');
+
+  // Itô's lemma sits beside the interval card and Value at Risk fills the
+  // rest of that row, so the grid has no gap.
+  const box = async (id: string) =>
+    (await page.getByTestId(`quant-${id}`).boundingBox())!;
+  const expected = await box('expected');
+  const interval = await box('interval');
+  const dragBox = await box('drag');
+  const riskBox = await box('risk');
+  expect(dragBox.x).toBeCloseTo(expected.x, 0);
+  expect(riskBox.y).toBeCloseTo(dragBox.y, 0);
+  expect(riskBox.x + riskBox.width).toBeCloseTo(interval.x + interval.width, 0);
 
   // The stock moves exactly twice as much as the index every day.
   const indexCard = page.getByTestId('quant-index');
@@ -194,6 +244,13 @@ test('loads a stock with its index and works out each formula', async ({
   await page.getByRole('button', { name: 'Monthly', exact: true }).click();
   await expect(subject(page)).toContainText('monthly returns');
   await expect(page.getByTestId('quant-expected')).toContainText('per month');
+  // 60 months are too few for a 1-in-100 month, so the card uses 1 in 20.
+  await expect(page.getByTestId('quant-risk')).toContainText(
+    '1 month in 100needs at least 100 months',
+  );
+  await expect(
+    page.getByTestId('quant-risk').locator('.quant-figure'),
+  ).toContainText('or worse, 1 month in 20');
   // Monthly returns: 2020-01 to 2024-12, the unfinished month left out.
   await expect(subject(page)).toContainText('60 monthly returns');
   await expect(subject(page)).toContainText('31 Dec 2024');
@@ -259,6 +316,10 @@ test('an Indian stock is compared with the Nifty 50 fund', async ({ page }) => {
     'RELIANCE.NS against Nifty 50 (NIFTYBEES)',
   );
   await expect(page.getByTestId('quant-beta')).toHaveText('β 2.00');
+  // Money at risk is shown on ₹1,00,000 for rupee stocks.
+  await expect(page.getByTestId('quant-risk')).toContainText(
+    'On ₹1,00,000₹1,600 lost or more',
+  );
   expect(requested.map((item) => item.symbol)).toEqual([
     'RELIANCE.NS',
     'NIFTYBEES.NS',
