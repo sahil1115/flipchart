@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { trackViolations } from '../fixtures/csp';
 test.use({ serviceWorkers: 'block' });
 
 /** Deterministic Yahoo-shaped daily history for any symbol and requested window. */
@@ -82,18 +83,6 @@ async function mockRelay(page: Page, failing: string[] = []) {
   return requested;
 }
 
-async function trackViolations(page: Page) {
-  await page.addInitScript(() => {
-    const store: string[] = [];
-    (window as unknown as { __csp: string[] }).__csp = store;
-    document.addEventListener('securitypolicyviolation', (event) =>
-      store.push(event.violatedDirective),
-    );
-  });
-  return () =>
-    page.evaluate(() => (window as unknown as { __csp: string[] }).__csp);
-}
-
 const heatmap = (page: Page) => page.getByTestId('correlation-heatmap');
 
 for (const width of [375, 1440])
@@ -160,11 +149,12 @@ for (const width of [375, 1440])
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+    // Before the screenshot: Playwright's WebKit screenshots add a <style>.
+    expect(await violations()).toEqual([]);
     await page.screenshot({
       path: `verification/screenshots/correlation-${width}.png`,
       fullPage: true,
     });
-    expect(await violations()).toEqual([]);
   });
 
 test('heatmap loads FTSE 100, Hang Seng and Nikkei 225 industries', async ({

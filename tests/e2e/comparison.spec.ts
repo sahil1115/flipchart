@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { trackViolations } from '../fixtures/csp';
 test.use({ serviceWorkers: 'block' });
 
 /** Steady trends per symbol so the ranking is known: NVDA best, GOOGL worst. */
@@ -74,17 +75,6 @@ async function mockRelay(page: Page, failing: string[] = []) {
     );
   });
   return requested;
-}
-async function trackViolations(page: Page) {
-  await page.addInitScript(() => {
-    const store: string[] = [];
-    (window as unknown as { __csp: string[] }).__csp = store;
-    document.addEventListener('securitypolicyviolation', (event) =>
-      store.push(event.violatedDirective),
-    );
-  });
-  return () =>
-    page.evaluate(() => (window as unknown as { __csp: string[] }).__csp);
 }
 const table = (page: Page) => page.getByTestId('performance-table');
 const lines = (page: Page) =>
@@ -177,11 +167,12 @@ for (const width of [375, 1440])
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+    // Before the screenshot: Playwright's WebKit screenshots add a <style>.
+    expect(await violations()).toEqual([]);
     await page.screenshot({
       path: `verification/screenshots/comparison-${width}.png`,
       fullPage: true,
     });
-    expect(await violations()).toEqual([]);
   });
 
 test('copies the branded comparison as PNG and downloads JPG and CSV', async ({

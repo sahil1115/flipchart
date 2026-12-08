@@ -307,28 +307,24 @@ export function ProviderPanel({
     setQuery('');
     onClose();
   };
-  /** Keep Tab inside the open dialog; Escape closes it. */
+  /** Escape closes the dialog. */
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
-    if (event.key === 'Escape') {
-      event.stopPropagation();
-      close();
-      return;
-    }
-    if (event.key !== 'Tab' || !drawer.current) return;
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    close();
+  };
+  /**
+   * Keeps Tab inside the open dialog. A guard at each end sends focus round
+   * to the other end. Safari leaves links out of the Tab order, so this does
+   * not rely on knowing which control a browser tabs to last.
+   */
+  const wrapFocus = (to: 'first' | 'last') => {
     const focusable = [
-      ...drawer.current.querySelectorAll<HTMLElement>(
+      ...(drawer.current?.querySelectorAll<HTMLElement>(
         'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), summary',
-      ),
+      ) ?? []),
     ].filter((element) => element.offsetParent !== null);
-    const first = focusable[0];
-    const last = focusable.at(-1);
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last?.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first?.focus();
-    }
+    (to === 'first' ? focusable[0] : focusable.at(-1))?.focus();
   };
   const savedHere = watchlist.filter(
     (entry) => entry.provider === session.provider.id,
@@ -359,6 +355,11 @@ export function ProviderPanel({
         aria-labelledby="data-source-title"
         onKeyDown={onKeyDown}
       >
+        <span
+          className="visually-hidden"
+          tabIndex={0}
+          onFocus={() => wrapFocus('last')}
+        />
         <div className="drawer-head">
           <h2 id="data-source-title">Data source</h2>
           <button
@@ -924,6 +925,11 @@ export function ProviderPanel({
             </a>
           </span>
         </div>
+        <span
+          className="visually-hidden"
+          tabIndex={0}
+          onFocus={() => wrapFocus('first')}
+        />
       </aside>
     </div>
   );

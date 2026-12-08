@@ -175,16 +175,29 @@ export function drawHeatmap(
   return canvas;
 }
 
+/**
+ * Encodes the card straight away. canvas.toBlob waits for the browser to be
+ * idle, which Chromium can put off for 1 to 7 seconds (it was the cause of
+ * flaky copy tests in headless Chromium); encoding a card here takes about
+ * 20 ms. Still a promise, so Safari can be handed it inside the click.
+ */
 export function canvasBlob(
-  canvas: HTMLCanvasElement,
+  canvas: Pick<HTMLCanvasElement, 'toDataURL'>,
   type: 'image/png' | 'image/jpeg',
 ): Promise<Blob> {
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(
-      (blob) =>
-        blob ? resolve(blob) : reject(new Error('Image encoding failed')),
-      type,
-      0.95,
-    ),
-  );
+  try {
+    const url = canvas.toDataURL(type, 0.95);
+    const prefix = `data:${type};base64,`;
+    // A browser that cannot encode the type, or an empty canvas, returns
+    // something else (often PNG or "data:,").
+    if (!url.startsWith(prefix)) throw new Error('Image encoding failed');
+    const text = atob(url.slice(prefix.length));
+    const bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+    return Promise.resolve(new Blob([bytes], { type }));
+  } catch (error) {
+    return Promise.reject(
+      error instanceof Error ? error : new Error('Image encoding failed'),
+    );
+  }
 }

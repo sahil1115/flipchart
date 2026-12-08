@@ -47,7 +47,13 @@ export function PerformanceChart({
   const last = result.dates.length - 1;
   const [hover, setHover] = useState<number | null>(null);
   const index = hover === null ? null : Math.min(hover, last);
+  // Safari sends a pointermove at the same spot after each re-render. Only a
+  // real move left or right should take over from the arrow keys.
+  const pointerX = useRef<number | null>(null);
   const pick = (event: PointerEvent<SVGRectElement>) => {
+    if (event.type === 'pointermove' && event.clientX === pointerX.current)
+      return;
+    pointerX.current = event.clientX;
     const box = event.currentTarget.getBoundingClientRect();
     const ratio = (event.clientX - box.left) / box.width;
     setHover(Math.max(0, Math.min(last, Math.round(ratio * last))));
@@ -212,7 +218,10 @@ export function PerformanceChart({
           height={plot.bottom - plot.top}
           onPointerMove={pick}
           onPointerDown={pick}
-          onPointerLeave={() => setHover(null)}
+          onPointerLeave={() => {
+            pointerX.current = null;
+            setHover(null);
+          }}
         />
       </svg>
       {index !== null && (
