@@ -5,10 +5,18 @@ import { resolve, extname, sep } from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium, expect } from '@playwright/test';
 
+// Built the way the GitHub Pages workflow builds it.
 execFileSync(
   process.execPath,
   ['node_modules/vite/bin/vite.js', 'build', '--outDir', 'dist-subpath'],
-  { stdio: 'inherit', env: { ...process.env, FLIPCHART_BASE: '/flipchart/' } },
+  {
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      FLIPCHART_BASE: '/flipchart/',
+      VITE_HOSTED_PREVIEW: 'true',
+    },
+  },
 );
 const root = resolve('dist-subpath');
 let revision = 0;
@@ -70,6 +78,16 @@ try {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('http://127.0.0.1:4174/flipchart/');
+  // The hosted copy says it is a preview and that Yahoo pages need a local run.
+  const preview = page.getByRole('note');
+  await expect(preview).toContainText('This is just a preview.');
+  await expect(preview).toContainText('Correlation, Sector rotation');
+  await expect(
+    preview.getByRole('link', { name: 'run FlipChart locally' }),
+  ).toHaveAttribute(
+    'href',
+    'https://github.com/sahil1115/flipchart#run-locally',
+  );
   await page.getByRole('button', { name: /Import CSV/ }).click();
   const rows = Array.from(
     { length: 250 },

@@ -549,6 +549,25 @@ export function App({
               Prices · volume · independent calculations
             </span>
           </div>
+          {/* The GitHub Pages copy is static, so it has no Yahoo relay. */}
+          {import.meta.env.VITE_HOSTED_PREVIEW === 'true' && (
+            <div className="notice" role="note">
+              <span>
+                <strong>This is just a preview.</strong> Pages that load Yahoo
+                Finance data (Correlation, Sector rotation, Performance, Monthly
+                returns, Quant analysis, and Yahoo stocks on the Chart tab) only
+                work when you{' '}
+                <a
+                  href="https://github.com/sahil1115/flipchart#run-locally"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  run FlipChart locally
+                </a>
+                .
+              </span>
+            </div>
+          )}
           {library.warning && (
             <div className="notice" role="status">
               {library.warning}

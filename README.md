@@ -173,7 +173,7 @@ npm run preview
 
 Open [http://127.0.0.1:4179](http://127.0.0.1:4179). Deploy the complete `dist/` folder to static hosting over HTTPS. For hosting under a repository path, set `FLIPCHART_BASE` to that path (for example, `/flipchart/`) before building.
 
-Each push to `main` runs the unit tests, builds with the repository path, and deploys to [GitHub Pages](https://sahil1115.github.io/flipchart/) through `.github/workflows/pages.yml`. Pages is static hosting, so it has no Yahoo relay.
+Each push to `main` runs the unit tests, builds with the repository path, and deploys to [GitHub Pages](https://sahil1115.github.io/flipchart/) through `.github/workflows/pages.yml`. Pages is static hosting, so it has no Yahoo relay; that build sets `VITE_HOSTED_PREVIEW=true`, which shows a notice on every page saying the site is a preview and the Yahoo pages need a local run.
 
 The production app supports offline reopening of demo and imported data after an initial online visit. Provider requests require internet access, and live provider data is kept only for the current session. Installation is optional and depends on browser support.
 

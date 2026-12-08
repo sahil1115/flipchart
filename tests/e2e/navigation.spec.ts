@@ -9,6 +9,8 @@ for (const width of [390, 1440])
     page.on('pageerror', (error) => errors.push(error.message));
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
+    // Only the GitHub Pages build (VITE_HOSTED_PREVIEW) says it is a preview.
+    await expect(page.getByText('This is just a preview.')).toHaveCount(0);
 
     // Page tabs mark the current page and switch views.
     const chartTab = page.getByRole('link', { name: 'Chart', exact: true });
