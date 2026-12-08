@@ -4,6 +4,8 @@
 
 FlipChart is a stock-chart dashboard that runs in your browser. Explore prices, volume, and 15 technical indicators using demo data, your own CSV files, or a market-data API. It also includes a correlation heatmap and a performance comparison for US, Indian, UK, Hong Kong and Japanese stocks, and a sector-rotation chart for the US and India.
 
+**Try it online:** [sahil1115.github.io/flipchart](https://sahil1115.github.io/flipchart/) runs the demo data, CSV imports, and Twelve Data or Alpha Vantage with your own key. The pages that use Yahoo Finance (Correlation, Sector rotation, Performance, Monthly returns, Quant analysis, and Yahoo on the Chart tab) need the local relay, so run FlipChart locally for those.
+
 ## Run locally
 
 Install [Node.js](https://nodejs.org/) 22.12 or newer, then run:
@@ -170,6 +172,8 @@ npm run preview
 ```
 
 Open [http://127.0.0.1:4179](http://127.0.0.1:4179). Deploy the complete `dist/` folder to static hosting over HTTPS. For hosting under a repository path, set `FLIPCHART_BASE` to that path (for example, `/flipchart/`) before building.
+
+Each push to `main` runs the unit tests, builds with the repository path, and deploys to [GitHub Pages](https://sahil1115.github.io/flipchart/) through `.github/workflows/pages.yml`. Pages is static hosting, so it has no Yahoo relay.
 
 The production app supports offline reopening of demo and imported data after an initial online visit. Provider requests require internet access, and live provider data is kept only for the current session. Installation is optional and depends on browser support.
 
