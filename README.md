@@ -1,6 +1,6 @@
 # FlipChart
 
-**Version: [v0.1.14](https://github.com/sahil1115/flipchart/releases/tag/v0.1.14)**
+**Version: [v0.1.15](https://github.com/sahil1115/flipchart/releases/tag/v0.1.15)**
 
 FlipChart is a stock-chart dashboard that runs in your browser. Explore prices, volume, and 15 technical indicators using demo data, your own CSV files, or a market-data API. It also includes a correlation heatmap and a performance comparison for US, Indian, UK, Hong Kong and Japanese stocks, and a sector-rotation chart for the US and India.
 
