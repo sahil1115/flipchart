@@ -40,19 +40,44 @@ export function yahooHistory(count = 300) {
 }
 
 /** The same payload for a US listing, with sessions timed during New York trading hours. */
-export function yahooUsHistory(symbol = 'AAPL', count = 300) {
+/** Yahoo history for a listing on another exchange, stamped at a local session hour (UTC). */
+export function yahooPlaceHistory(
+  symbol: string,
+  place: {
+    currency: string;
+    exchangeName: string;
+    zone: string;
+    utcHour: number;
+  },
+  count = 300,
+) {
   const payload = yahooHistory(count);
   const result = payload.chart.result[0]!;
   Object.assign(result.meta, {
     symbol,
-    currency: 'USD',
-    exchangeName: 'NMS',
-    exchangeTimezoneName: 'America/New_York',
-    longName: 'Fictional US Company',
+    currency: place.currency,
+    exchangeName: place.exchangeName,
+    exchangeTimezoneName: place.zone,
+    longName: `Fictional ${symbol} Company`,
   });
   result.timestamp = result.timestamp.map(
-    (_, index) => Date.UTC(2025, 0, 1 + index, 15) / 1000,
+    (_, index) => Date.UTC(2025, 0, 1 + index, place.utcHour) / 1000,
   );
+  return payload;
+}
+
+export function yahooUsHistory(symbol = 'AAPL', count = 300) {
+  const payload = yahooPlaceHistory(
+    symbol,
+    {
+      currency: 'USD',
+      exchangeName: 'NMS',
+      zone: 'America/New_York',
+      utcHour: 15,
+    },
+    count,
+  );
+  payload.chart.result[0]!.meta.longName = 'Fictional US Company';
   return payload;
 }
 

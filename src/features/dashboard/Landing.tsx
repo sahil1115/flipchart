@@ -72,7 +72,8 @@ export function Landing({
               Connect Provider <span aria-hidden="true">→</span>
             </button>
             <p className="small">
-              Twelve Data · free Yahoo Finance for US and India stocks
+              Twelve Data · free Yahoo Finance for US, India, UK, Hong Kong and
+              Japan stocks
             </p>
           </div>
         </div>

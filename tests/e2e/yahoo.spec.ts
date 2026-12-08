@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   yahooHistory,
+  yahooPlaceHistory,
   yahooSearch,
   yahooUsHistory,
 } from '../fixtures/yahoo-finance';
@@ -173,4 +174,110 @@ test('Yahoo finds US stocks by company name or ticker after choosing the country
   await expect(
     page.getByRole('button', { name: /^Data source/ }),
   ).toHaveAccessibleName('Data source: Yahoo Finance · AAPL');
+});
+
+test('Yahoo loads London, Hong Kong and Tokyo stocks in their own currency', async ({
+  page,
+}) => {
+  const histories: string[] = [];
+  await page.route('**/api/yahoo/search?*', (route) =>
+    route.fulfill({
+      json: yahooSearch(
+        { symbol: 'HSBC', exchange: 'NYQ', name: 'HSBC Holdings plc' },
+        { symbol: 'HSBA.L', exchange: 'LSE', name: 'HSBC Holdings plc' },
+        { symbol: '0005.HK', exchange: 'HKG', name: 'HSBC Holdings plc' },
+        { symbol: '7203.T', exchange: 'JPX', name: 'Toyota Motor' },
+      ),
+    }),
+  );
+  const places = {
+    'HSBA.L': {
+      currency: 'GBp',
+      exchangeName: 'LSE',
+      zone: 'Europe/London',
+      utcHour: 15,
+    },
+    '0005.HK': {
+      currency: 'HKD',
+      exchangeName: 'HKG',
+      zone: 'Asia/Hong_Kong',
+      utcHour: 6,
+    },
+    '7203.T': {
+      currency: 'JPY',
+      exchangeName: 'JPX',
+      zone: 'Asia/Tokyo',
+      utcHour: 6,
+    },
+  };
+  await page.route('**/api/yahoo/history?*', (route) => {
+    const symbol = new URL(route.request().url()).searchParams.get('symbol')!;
+    histories.push(symbol);
+    return route.fulfill({
+      json: yahooPlaceHistory(symbol, places[symbol as keyof typeof places]),
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Connect Provider/ }).click();
+  await page.getByRole('radio', { name: 'Yahoo Finance' }).check();
+  const panel = page.getByRole('dialog', { name: 'Data source' });
+  const country = panel.getByLabel('Country');
+  await expect(country.locator('option')).toHaveText([
+    'India (NSE)',
+    'United States (NASDAQ · NYSE)',
+    'United Kingdom (LSE)',
+    'Hong Kong (HKEX)',
+    'Japan (Tokyo)',
+  ]);
+  const search = panel.getByLabel('Search symbol or company', { exact: true });
+  const summary = page.getByRole('region', { name: 'Dataset summary' });
+  const markets = [
+    {
+      country: 'uk',
+      placeholder: /HSBC or HSBA/,
+      query: 'hsbc',
+      button: /^HSBA\.L · LSE/,
+      symbol: 'HSBA.L',
+      // The last fixture close is 129.9, in pence.
+      price: '129.90p',
+      currency: 'GBX',
+    },
+    {
+      country: 'hk',
+      placeholder: /Tencent or 0700/,
+      query: 'hsbc',
+      button: /^0005\.HK · HKEX/,
+      symbol: '0005.HK',
+      price: 'HK$129.90',
+      currency: 'HKD',
+    },
+    {
+      country: 'japan',
+      placeholder: /Toyota or 7203/,
+      query: 'toyota',
+      button: /^7203\.T · TSE/,
+      symbol: '7203.T',
+      price: '¥130',
+      currency: 'JPY',
+    },
+  ];
+  for (const [i, market] of markets.entries()) {
+    if (i) await page.getByRole('button', { name: /^Data source/ }).click();
+    await country.selectOption(market.country);
+    await expect(search).toHaveAttribute('placeholder', market.placeholder);
+    await search.fill(market.query);
+    // Only the chosen market's line is listed, not HSBC in New York.
+    await expect(
+      panel.getByRole('button', { name: /^HSBC · NYSE/ }),
+    ).toHaveCount(0);
+    await panel.getByRole('button', { name: market.button }).click();
+    await panel
+      .getByRole('button', { name: 'Load history', exact: true })
+      .click();
+    await expect(panel).toBeHidden();
+    await expect(summary).toContainText(market.symbol);
+    await expect(summary).toContainText(market.price);
+    await expect(summary).toContainText(market.currency);
+  }
+  expect(histories).toEqual(['HSBA.L', '0005.HK', '7203.T']);
 });

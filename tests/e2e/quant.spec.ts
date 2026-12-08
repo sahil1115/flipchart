@@ -11,9 +11,28 @@ const pattern = [1, -0.5, 0.3, -0.8, 0.6];
 /** One bad index close, at a tenth of the real price, as Yahoo sometimes has. */
 const glitch = '2024-06-12';
 
+/** Currency, exchange code and zone Yahoo reports, by symbol suffix. */
+const places = [
+  ['.NS', 'INR', 'NSI', 'Asia/Kolkata'],
+  ['.L', 'GBp', 'LSE', 'Europe/London'],
+  ['.HK', 'HKD', 'HKG', 'Asia/Hong_Kong'],
+  ['.T', 'JPY', 'JPX', 'Asia/Tokyo'],
+] as const;
+
 function yahooDaily(symbol: string, from: string, to: string) {
-  const index = ['SPY', 'QQQ', 'DIA', 'NIFTYBEES.NS'].includes(symbol);
-  const india = symbol.endsWith('.NS');
+  const index = [
+    'SPY',
+    'QQQ',
+    'DIA',
+    'NIFTYBEES.NS',
+    'ISF.L',
+    '2800.HK',
+    '1306.T',
+    '1321.T',
+  ].includes(symbol);
+  const [, currency, exchangeName, zone] = places.find(([suffix]) =>
+    symbol.endsWith(suffix),
+  ) ?? ['', 'USD', 'NMS', 'America/New_York'];
   const timestamp: number[] = [];
   const close: number[] = [];
   let level = 100;
@@ -42,9 +61,9 @@ function yahooDaily(symbol: string, from: string, to: string) {
         {
           meta: {
             symbol,
-            currency: india ? 'INR' : 'USD',
-            exchangeName: india ? 'NSI' : 'NMS',
-            exchangeTimezoneName: india ? 'Asia/Kolkata' : 'America/New_York',
+            currency,
+            exchangeName,
+            exchangeTimezoneName: zone,
             instrumentType: index ? 'ETF' : 'EQUITY',
             dataGranularity: '1d',
             longName: `${symbol} Ltd`,
@@ -84,6 +103,9 @@ async function start(
           exchange: 'NSI',
           name: 'Reliance Industries Limited',
         },
+        { symbol: 'HSBA.L', exchange: 'LSE', name: 'HSBC Holdings plc' },
+        { symbol: '0700.HK', exchange: 'HKG', name: 'Tencent Holdings' },
+        { symbol: '7203.T', exchange: 'JPX', name: 'Toyota Motor' },
       ),
     }),
   );
@@ -116,7 +138,7 @@ async function openQuant(page: Page) {
 }
 async function chooseStock(
   page: Page,
-  country: 'us' | 'india',
+  country: 'us' | 'india' | 'uk' | 'hk' | 'japan',
   query: string,
   button: RegExp,
 ) {
@@ -328,6 +350,66 @@ test('an Indian stock is compared with the Nifty 50 fund', async ({ page }) => {
   await expect(
     page.getByLabel('Index to compare with').locator('option'),
   ).toHaveText(['Nifty 50 (NIFTYBEES)']);
+});
+
+test('London, Hong Kong and Tokyo stocks are compared with their own index funds', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const requested = await start(page);
+  await openQuant(page);
+  await page.getByLabel('History length').selectOption('3');
+  const markets = [
+    {
+      country: 'uk',
+      query: 'hsbc',
+      button: /^HSBA\.L · LSE/,
+      index: 'HSBA.L against FTSE 100 (ISF)',
+      options: ['FTSE 100 (ISF)'],
+      symbols: ['HSBA.L', 'ISF.L'],
+      // Prices in pence still count money in pounds.
+      money: 'On £10,000£160 lost or more',
+    },
+    {
+      country: 'hk',
+      query: 'tencent',
+      button: /^0700\.HK · HKEX/,
+      index: '0700.HK against Hang Seng (2800)',
+      options: ['Hang Seng (2800)'],
+      symbols: ['0700.HK', '2800.HK'],
+      money: 'On HK$100,000HK$1,600 lost or more',
+    },
+    {
+      country: 'japan',
+      query: 'toyota',
+      button: /^7203\.T · TSE/,
+      index: '7203.T against TOPIX (1306)',
+      options: ['TOPIX (1306)', 'Nikkei 225 (1321)'],
+      symbols: ['7203.T', '1306.T'],
+      money: 'On ¥1,000,000¥16,000 lost or more',
+    },
+  ] as const;
+  for (const market of markets) {
+    requested.length = 0;
+    await chooseStock(page, market.country, market.query, market.button);
+    await expect(page.getByTestId('quant-index')).toContainText(market.index);
+    await expect(page.getByTestId('quant-beta')).toHaveText('β 2.00');
+    await expect(page.getByTestId('quant-risk')).toContainText(market.money);
+    await expect(
+      page.getByLabel('Index to compare with').locator('option'),
+    ).toHaveText([...market.options]);
+    expect(requested.map((item) => item.symbol)).toEqual([...market.symbols]);
+  }
+  // The Nikkei 225 fund is the other Tokyo choice.
+  await page
+    .getByLabel('Index to compare with')
+    .selectOption({ label: 'Nikkei 225 (1321)' });
+  await expect(page.getByTestId('quant-index')).toContainText(
+    '7203.T against Nikkei 225 (1321)',
+  );
+  await expect(page.getByTestId('quant-beta')).toHaveText('β 2.00');
+  expect(requested.at(-1)!.symbol).toBe('1321.T');
+  expect(await noOverflow(page)).toBe(true);
 });
 
 test('a failed index load keeps the other formulas', async ({ page }) => {

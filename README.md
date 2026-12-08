@@ -2,7 +2,7 @@
 
 **Version: [v0.1.14](https://github.com/sahil1115/flipchart/releases/tag/v0.1.14)**
 
-FlipChart is a stock-chart dashboard that runs in your browser. Explore prices, volume, and 15 technical indicators using demo data, your own CSV files, or a market-data API. It also includes a correlation heatmap, a sector-rotation chart and a performance comparison for US and Indian markets.
+FlipChart is a stock-chart dashboard that runs in your browser. Explore prices, volume, and 15 technical indicators using demo data, your own CSV files, or a market-data API. It also includes a correlation heatmap and a performance comparison for US, Indian, UK, Hong Kong and Japanese stocks, and a sector-rotation chart for the US and India.
 
 ## Run locally
 
@@ -46,7 +46,7 @@ These pages load daily history through the local Yahoo relay, so they need `npm 
 
 ### Correlation heatmap
 
-See how closely the largest stocks in an industry moved together. Pick a market (Dow Jones, S&P 500, Nasdaq-100, or NSE India), an industry, the top 5 or 10 stocks, a 15- or 30-trading-day period, and whether to correlate daily returns or prices, then choose **Load correlation**. You can edit the ticker list. Colors can be switched between blue and orange and green and red in **Settings**.
+See how closely the largest stocks in an industry moved together. Pick a market (Dow Jones, S&P 500, Nasdaq-100, NSE India, FTSE 100, Hang Seng Index or Nikkei 225), an industry, the top 5 or 10 stocks, a 15- or 30-trading-day period, and whether to correlate daily returns or prices, then choose **Load correlation**. You can edit the ticker list. Colors can be switched between blue and orange and green and red in **Settings**.
 
 ![Correlation heatmap of ten NSE India banking stocks, with blue for positive and orange for negative correlation](assets/screenshots/correlation.png)
 
@@ -67,11 +67,12 @@ How it is calculated:
 - RS-Ratio is the sector-to-benchmark price ratio divided by its own 10-week average. RS-Momentum is how much RS-Ratio changed over 4 weeks. Both are centred on 100.
 - Only completed weeks are used, so the newest reading is the last full week.
 - India uses NSE-listed sector ETFs because Yahoo's history for most NSE sector indices is incomplete.
+- Sector rotation covers the US and India only. The UK, Hong Kong and Japan are available on the other pages but have no sector set here yet.
 - This is an openly described measure, not the proprietary Relative Rotation Graph calculation, so values will not match other tools. It describes recent relative performance; it does not predict.
 
 ### Performance comparison
 
-Compare how up to eight stocks did from the same starting point, next to their index (DIA, SPY, QQQ or NIFTYBEES, drawn as a dashed line). Pick a market, an industry, the top 5 or 8 stocks, and a period of 1, 3 or 6 months or 1 year, then choose **Load performance**. Switching the period or hiding the index does not fetch again. Hover over the chart, or use the arrow keys, to read every line on one date; hover over a table row to bring its line forward. The table lists each stock's return, its difference from the index in percentage points, and its largest fall from a peak in the period. Returns use closing prices on days every stock traded and are not adjusted for dividends.
+Compare how up to eight stocks did from the same starting point, next to their index fund (DIA, SPY, QQQ, NIFTYBEES, ISF for the FTSE 100, 2800 for the Hang Seng or 1321 for the Nikkei 225, drawn as a dashed line). Pick a market, an industry, the top 5 or 8 stocks, and a period of 1, 3 or 6 months or 1 year, then choose **Load performance**. Switching the period or hiding the index does not fetch again. Hover over the chart, or use the arrow keys, to read every line on one date; hover over a table row to bring its line forward. The table lists each stock's return, its difference from the index in percentage points, and its largest fall from a peak in the period. Returns use closing prices on days every stock traded and are not adjusted for dividends.
 
 ![Performance comparison of five large S&P 500 stocks against SPY over three months](assets/screenshots/performance.png)
 
@@ -79,7 +80,7 @@ _Screenshot from live Yahoo Finance data on 29 October 2026. Values change with 
 
 ### Monthly returns
 
-The **Monthly returns** tab, after Performance, shows a year-by-month grid of how much a stock rose or fell in each calendar month, newest year first, with the year's change in the last column. The **Average** row and **Up months** row (the share of years that month closed higher) show which months have tended to be strong or weak. Colors follow your heatmap setting in **Settings**, and every cell prints its value. Choose a country (India or the US), search by company name or symbol, pick 3, 5, 10 or 15 years of history and choose **Load monthly returns**. It has its own stock and its own Yahoo request, so it never changes the chart and the chart never changes it; if the Chart tab has a daily stock, one button copies it across once. **Copy image**, **Download JPG** and **Download monthly CSV** work as on the other pages.
+The **Monthly returns** tab, after Performance, shows a year-by-month grid of how much a stock rose or fell in each calendar month, newest year first, with the year's change in the last column. The **Average** row and **Up months** row (the share of years that month closed higher) show which months have tended to be strong or weak. Colors follow your heatmap setting in **Settings**, and every cell prints its value. Choose a country (India, the US, the UK, Hong Kong or Japan), search by company name or symbol, pick 3, 5, 10 or 15 years of history and choose **Load monthly returns**. It has its own stock and its own Yahoo request, so it never changes the chart and the chart never changes it; if the Chart tab has a daily stock, one button copies it across once. **Copy image**, **Download JPG** and **Download monthly CSV** work as on the other pages.
 
 ![Monthly returns grid for HDFC Bank, with a row for each year, a column for each month, and average and up-month rows below](assets/screenshots/monthly-returns.png)
 
@@ -101,9 +102,9 @@ The **Quant analysis** tab, after Monthly returns, works eight standard formulas
 | Variance, Var(X) = E[X²] − E[X]²    | Both terms, their difference, σ, and annualised volatility (σ × √252 for daily returns).                                                                                                                                                                                                                                                                   |
 | Confidence interval, x̄ ± t·s/√n     | The 95% range for the true average return, drawn against zero, with a plain verdict: if the range includes zero, the past average may be luck.                                                                                                                                                                                                             |
 | Itô's lemma, d ln S = dS/S − ½σ² dt | Volatility drag: what the stock compounded to in a year against a year of average periods, with the average, σ²/2 and their difference next to the actual compound rate, and a chart of 100 growing at the actual returns against every period earning the average.                                                                                        |
-| Value at Risk, P(loss > VaR99) = 1% | The return one day in 100 was worse than, read off the history and from a normal curve, with the expected shortfall (the average beyond it), how often the normal figure was beaten, the loss on ₹1,00,000 or $10,000, and a dot plot of the worst 5% of returns.                                                                                          |
+| Value at Risk, P(loss > VaR99) = 1% | The return one day in 100 was worse than, read off the history and from a normal curve, with the expected shortfall (the average beyond it), how often the normal figure was beaten, the loss on a round sum in the stock's currency (₹1,00,000, $10,000, £10,000, HK$100,000 or ¥1,000,000), and a dot plot of the worst 5% of returns.                   |
 | Normal distribution                 | A histogram of the returns with the normal curve of the same average and σ, and how many returns fell beyond 2σ and 3σ against how many the curve expects. Skewness and excess kurtosis measure the lean and the fat tails. Switching to **Monthly** shows the central limit theorem: sums of about 21 daily returns usually sit closer to the bell curve. |
-| Correlation, ρ = Cov(X, Y)/(σX σY)  | How closely the stock moves with an index fund: Nifty 50 (NIFTYBEES) for NSE stocks, or S&P 500 (SPY), Nasdaq-100 (QQQ) or Dow Jones (DIA) for US stocks.                                                                                                                                                                                                  |
+| Correlation, ρ = Cov(X, Y)/(σX σY)  | How closely the stock moves with an index fund: Nifty 50 (NIFTYBEES) for NSE stocks; S&P 500 (SPY), Nasdaq-100 (QQQ) or Dow Jones (DIA) for US stocks; FTSE 100 (ISF) for London; Hang Seng (2800) for Hong Kong; TOPIX (1306) or Nikkei 225 (1321) for Tokyo.                                                                                             |
 | Least squares, y = α + βx           | The best-fit line through a scatter of stock returns against index returns: beta, alpha and R².                                                                                                                                                                                                                                                            |
 
 ![Quant analysis for HDFC Bank: expected value, variance and confidence interval cards, volatility drag with a growth chart, Value at Risk with a dot plot of the worst days, a histogram with the normal curve, and a scatter against Nifty 50 with the least-squares line](assets/screenshots/quant-analysis.png)
@@ -143,9 +144,19 @@ Screenshots use the built-in synthetic demo data.
 3. Enter the key and select **Use key**.
 4. Optionally test the connection, then search for a listing and load its history.
 
-For **Yahoo Finance**, choose it in **Data source**, pick a country (India NSE or United States), then search by company name or ticker, such as `Reliance` or `TCS` for India and `Apple` or `AAPL` for NASDAQ, NYSE and other US exchanges (including Dow and S&P 500 members). Select the match and choose **Load history**. No API key is needed. Daily history is loaded; weekly/monthly views are calculated locally. Index symbols such as `^GSPC` are not supported.
+For **Yahoo Finance**, choose it in **Data source**, pick a country, then search by company name or ticker:
 
-Yahoo uses an unofficial personal-use endpoint through a local relay included in `npm run dev` and `npm run preview`. It may be unavailable or rate limited. Pure static hosting does not include this relay; use CSV imports or another provider there. Yahoo OHLC is used as supplied, with corporate-action adjustment marked unverified. Independently verify data and calculations before making decisions.
+| Country                       | Search for                     | Yahoo symbol | Prices in                                     |
+| ----------------------------- | ------------------------------ | ------------ | --------------------------------------------- |
+| India (NSE)                   | `Reliance` or `TCS`            | `TCS.NS`     | Rupees                                        |
+| United States (NASDAQ · NYSE) | `Apple` or `AAPL`              | `AAPL`       | Dollars                                       |
+| United Kingdom (LSE)          | `HSBC` or `HSBA`               | `HSBA.L`     | Pence (GBX); a few lines in pounds or dollars |
+| Hong Kong (HKEX)              | `Tencent` or `0700` (or `700`) | `0700.HK`    | Hong Kong dollars                             |
+| Japan (Tokyo)                 | `Toyota` or `7203`             | `7203.T`     | Yen                                           |
+
+Select the match and choose **Load history**. No API key is needed. Daily history is loaded; weekly/monthly views are calculated locally. Index symbols such as `^GSPC` are not supported.
+
+Yahoo uses an unofficial personal-use endpoint through a local relay included in `npm run dev` and `npm run preview`. It may be unavailable or rate limited. Pure static hosting does not include this relay; use CSV imports or another provider there. Yahoo OHLC is used as supplied, with corporate-action adjustment marked unverified. Sessions Yahoo leaves empty, or whose open or close lies outside the day's own high–low range (Yahoo's London history has one on 1 May 2024 for almost every stock), are skipped and counted, never filled in or corrected; a history with such sessions on more than 1% of days is refused. Independently verify data and calculations before making decisions.
 
 Key-based providers use your account and its limits. A connection test can use API credits. Available markets and history depend on your subscription; data refreshes when you request it.
 

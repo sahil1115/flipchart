@@ -28,6 +28,9 @@ export const benchmarks: Record<MarketId, { ticker: string; name: string }> = {
   sp500: { ticker: 'SPY', name: 'S&P 500 (SPY)' },
   nasdaq100: { ticker: 'QQQ', name: 'Nasdaq-100 (QQQ)' },
   nse: { ticker: 'NIFTYBEES', name: 'Nifty 50 (NIFTYBEES)' },
+  ftse100: { ticker: 'ISF', name: 'FTSE 100 (ISF)' },
+  hangseng: { ticker: '2800', name: 'Hang Seng (2800)' },
+  nikkei225: { ticker: '1321', name: 'Nikkei 225 (1321)' },
 };
 
 export interface PerformanceLine {

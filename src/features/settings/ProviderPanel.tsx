@@ -7,6 +7,8 @@ import { historyRequest } from '../../providers/live-session';
 import type { HistoryWindow, LiveSession } from '../../providers/live-session';
 import type { ConnectionReport } from '../../providers/twelve-data';
 import { exchangeDate } from '../../providers/twelve-data';
+import { yahooMarketIds, yahooMarkets } from '../../providers/yahoo-finance';
+import type { YahooMarket } from '../../providers/yahoo-finance';
 import { readWatchlist, writeWatchlist } from '../../storage/watchlist';
 import type { WatchEntry } from '../../storage/watchlist';
 import { writeCredential } from '../../storage/provider-credential';
@@ -17,16 +19,6 @@ const providerOptions = [
   { id: 'alpha-vantage', label: 'Alpha Vantage' },
   { id: 'yahoo-finance', label: 'Yahoo Finance' },
 ] as const;
-const yahooCountries = {
-  india: {
-    label: 'India (NSE)',
-    placeholder: 'Company or NSE symbol, e.g. Reliance',
-  },
-  us: {
-    label: 'United States (NASDAQ · NYSE)',
-    placeholder: 'Company or ticker, e.g. Apple or AAPL',
-  },
-} as const;
 const listingLabel = (listing: Listing) =>
   `${listing.symbol} · ${listing.exchange ?? listing.mic ?? listing.region ?? 'Exchange unavailable'}`;
 function Check() {
@@ -102,7 +94,7 @@ export function ProviderPanel({
     [results, setResults] = useState<Listing[]>([]),
     [selected, setSelected] = useState<Listing | null>(null);
   const [searchCollapsed, setSearchCollapsed] = useState(false);
-  const [market, setMarket] = useState<keyof typeof yahooCountries>('india');
+  const [market, setMarket] = useState<YahooMarket>('india');
   const [searchStatus, setSearchStatus] = useState(''),
     [searchError, setSearchError] = useState(''),
     [error, setError] = useState('');
@@ -291,7 +283,7 @@ export function ProviderPanel({
       onDataset(dataset, token);
       onClose();
       setStatus(
-        `Loaded ${dataset.candles.length.toLocaleString('en-US')} ${dataset.metadata.interval} bars. Actual coverage ${dataset.metadata.coverage?.from} – ${dataset.metadata.coverage?.to}.${dataset.metadata.skippedSessions ? ` ${dataset.metadata.skippedSessions.toLocaleString('en-US')} ${dataset.metadata.skippedSessions === 1 ? 'session' : 'sessions'} with missing prices skipped.` : ''}`,
+        `Loaded ${dataset.candles.length.toLocaleString('en-US')} ${dataset.metadata.interval} bars. Actual coverage ${dataset.metadata.coverage?.from} – ${dataset.metadata.coverage?.to}.${dataset.metadata.skippedSessions ? ` ${dataset.metadata.skippedSessions.toLocaleString('en-US')} ${dataset.metadata.skippedSessions === 1 ? 'session' : 'sessions'} with missing or inconsistent prices skipped.` : ''}`,
       );
     } catch (error) {
       if (
@@ -412,7 +404,7 @@ export function ProviderPanel({
             </div>
             <p className="small step-note">
               {yahoo
-                ? 'India and US stocks · no API key · unofficial Yahoo Finance history for personal use.'
+                ? 'Stocks from India, the US, the UK, Hong Kong and Japan · no API key · unofficial Yahoo Finance history for personal use.'
                 : `Your own ${providerName} account and its data rights. Switching clears this session.`}
             </p>
           </section>
@@ -577,7 +569,7 @@ export function ProviderPanel({
                 value={market}
                 onChange={(event) => {
                   if (busy) cancel();
-                  setMarket(event.target.value as keyof typeof yahooCountries);
+                  setMarket(event.target.value as YahooMarket);
                   setSearchCollapsed(false);
                   setResults([]);
                   setSelected(null);
@@ -587,9 +579,9 @@ export function ProviderPanel({
                   searchInput.current?.focus();
                 }}
               >
-                {Object.entries(yahooCountries).map(([id, country]) => (
+                {yahooMarketIds.map((id) => (
                   <option key={id} value={id}>
-                    {country.label}
+                    {yahooMarkets[id].label}
                   </option>
                 ))}
               </select>
@@ -604,7 +596,7 @@ export function ProviderPanel({
                 aria-label="Search symbol or company"
                 placeholder={
                   yahoo
-                    ? yahooCountries[market].placeholder
+                    ? yahooMarkets[market].placeholder
                     : 'Search symbol or company'
                 }
                 maxLength={80}
@@ -843,13 +835,16 @@ export function ProviderPanel({
               {yahoo ? (
                 <p>
                   Choose a country, then search by company name or ticker, such
-                  as Reliance or TCS for India and Apple or AAPL for the US
+                  as Reliance or TCS for India, Apple or AAPL for the US
                   (NASDAQ, NYSE and other US exchanges, including Dow and
-                  S&amp;P 500 members). Yahoo requests use the local app
-                  connection included in npm run dev and npm run preview. Static
-                  hosting alone does not include this connection. A search
-                  result is not proof of available Yahoo history; Load history
-                  checks it. Index symbols such as ^GSPC are not supported.
+                  S&amp;P 500 members), HSBC or HSBA for London, Tencent or 0700
+                  for Hong Kong, and Toyota or 7203 for Tokyo. London prices are
+                  in pence (GBX) unless Yahoo quotes the line in pounds or
+                  dollars. Yahoo requests use the local app connection included
+                  in npm run dev and npm run preview. Static hosting alone does
+                  not include this connection. A search result is not proof of
+                  available Yahoo history; Load history checks it. Index symbols
+                  such as ^GSPC are not supported.
                 </p>
               ) : (
                 <>

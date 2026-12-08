@@ -2,9 +2,24 @@ import type { Connect, Plugin } from 'vite';
 import { isTradingDate } from '../data/normalize';
 
 const maxBytes = 3 * 1024 * 1024;
-/** NSE symbols end in .NS; US tickers are bare (Yahoo uses '-' for class shares, e.g. BRK-B). */
+/**
+ * NSE symbols end in .NS, London tickers in .L, Hong Kong codes in .HK and
+ * Tokyo codes in .T; US tickers are bare (Yahoo uses '-' for class shares,
+ * e.g. BRK-B).
+ */
 export const relaySymbolPattern =
-  /^(?:[A-Z0-9][A-Z0-9&_-]{0,39}\.NS|[A-Z][A-Z0-9-]{0,9})$/;
+  /^(?:[A-Z0-9][A-Z0-9&_-]{0,39}\.NS|[A-Z0-9][A-Z0-9-]{0,9}\.L|\d{4}\.HK|[0-9][0-9A-Z]{3}\.T|[A-Z][A-Z0-9-]{0,9})$/;
+/**
+ * Exchange-local midnight as a UTC offset. Standard time is used all year:
+ * every session opens hours after midnight (London 08:00, New York 09:30),
+ * so the daylight-saving hour never moves a bar across a date.
+ */
+const midnightOffsets: [suffix: string, offset: string][] = [
+  ['.NS', '+05:30'],
+  ['.L', '+00:00'],
+  ['.HK', '+08:00'],
+  ['.T', '+09:00'],
+];
 /** Company names or tickers: letters, digits, spaces and a few name punctuation marks. */
 export const relayQueryPattern = /^[\p{L}\p{N}][\p{L}\p{N} .&'-]{0,39}$/u;
 const requestsPerMinute = 60;
@@ -101,15 +116,15 @@ export function createYahooRelay(
         return reply(
           400,
           'unsupported-listing',
-          'Use an NSE symbol ending in .NS or a US ticker, and an ordered date range of at most 30 years.',
+          'Use a US ticker or a symbol ending in .NS (NSE), .L (London), .HK (Hong Kong) or .T (Tokyo), and an ordered date range of at most 30 years.',
         );
       upstream = new URL(
         `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}`,
       );
       upstream.searchParams.set('interval', '1d');
-      // Exchange-local midnight: IST for NSE, US Eastern standard time for US
-      // listings (sessions open at 09:30, so the DST hour never moves a bar).
-      const offset = symbol.endsWith('.NS') ? '+05:30' : '-05:00';
+      const offset =
+        midnightOffsets.find(([suffix]) => symbol.endsWith(suffix))?.[1] ??
+        '-05:00';
       upstream.searchParams.set(
         'period1',
         String(Date.parse(`${from}T00:00:00${offset}`) / 1000),

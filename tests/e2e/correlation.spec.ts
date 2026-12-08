@@ -4,8 +4,18 @@ import { readFileSync, writeFileSync } from 'node:fs';
 test.use({ serviceWorkers: 'block' });
 
 /** Deterministic Yahoo-shaped daily history for any symbol and requested window. */
+/** Currency, zone and a session hour (UTC) Yahoo reports, by symbol suffix. */
+const places = [
+  ['.NS', 'INR', 'Asia/Kolkata', 4],
+  ['.L', 'GBp', 'Europe/London', 10],
+  ['.HK', 'HKD', 'Asia/Hong_Kong', 3],
+  ['.T', 'JPY', 'Asia/Tokyo', 2],
+] as const;
+
 function history(symbol: string, from: string, to: string) {
-  const india = symbol.endsWith('.NS');
+  const [, currency, zone, hour] = places.find(([suffix]) =>
+    symbol.endsWith(suffix),
+  ) ?? ['', 'USD', 'America/New_York', 14];
   const seed = [...symbol].reduce((sum, char) => sum + char.charCodeAt(0), 0);
   const timestamp: number[] = [];
   const close: number[] = [];
@@ -25,7 +35,7 @@ function history(symbol: string, from: string, to: string) {
         day.getUTCFullYear(),
         day.getUTCMonth(),
         day.getUTCDate(),
-        india ? 4 : 14,
+        hour,
         30,
       ) / 1000,
     );
@@ -38,8 +48,8 @@ function history(symbol: string, from: string, to: string) {
         {
           meta: {
             symbol,
-            currency: india ? 'INR' : 'USD',
-            exchangeTimezoneName: india ? 'Asia/Kolkata' : 'America/New_York',
+            currency,
+            exchangeTimezoneName: zone,
             instrumentType: 'EQUITY',
             dataGranularity: '1d',
           },
@@ -156,6 +166,62 @@ for (const width of [375, 1440])
     });
     expect(await violations()).toEqual([]);
   });
+
+test('heatmap loads FTSE 100, Hang Seng and Nikkei 225 industries', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const requested = await mockRelay(page);
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Correlation', exact: true }).click();
+  const markets = [
+    {
+      label: 'FTSE 100',
+      industry: 'Banks & financials',
+      noun: 'London tickers',
+      tickers: 'HSBA, BARC, LLOY, NWG, LSEG',
+      suffix: '.L',
+    },
+    {
+      label: 'Hang Seng Index',
+      industry: 'Technology & internet',
+      noun: 'HKEX codes',
+      tickers: '0700, 9988, 3690, 1810, 9618',
+      suffix: '.HK',
+    },
+    {
+      label: 'Nikkei 225',
+      industry: 'Trading houses',
+      noun: 'Tokyo codes',
+      tickers: '8058, 8001, 8031, 8053, 8002',
+      suffix: '.T',
+    },
+  ];
+  for (const market of markets) {
+    requested.length = 0;
+    await page
+      .getByLabel('Market', { exact: true })
+      .selectOption({ label: market.label });
+    await page.getByLabel('Industry').selectOption({ label: market.industry });
+    await page.getByRole('button', { name: 'Top 5' }).click();
+    const tickers = page.getByLabel(/^Tickers/);
+    await expect(tickers).toHaveValue(market.tickers);
+    await expect(page.locator('.correlation-page')).toContainText(
+      `Tickers (${market.noun}, editable)`,
+    );
+    await page.getByRole('button', { name: 'Load correlation' }).click();
+    await expect(heatmap(page).locator('tbody tr')).toHaveCount(5);
+    await expect(heatmap(page).locator('caption')).toContainText(
+      `${market.label} · ${market.industry}`,
+    );
+    expect(requested.sort()).toEqual(
+      market.tickers
+        .split(', ')
+        .map((ticker) => `${ticker}${market.suffix}`)
+        .sort(),
+    );
+  }
+});
 
 test('copies the branded heatmap as a PNG image and downloads it as JPG', async ({
   page,

@@ -81,6 +81,53 @@ it('accepts US tickers and requests their exchange-local day window', async () =
     ).toBe(400);
 });
 
+it('accepts London, Hong Kong and Tokyo symbols and requests each exchange-local day', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () =>
+    Response.json({ chart: { result: [], error: null } }),
+  );
+  const origin = await relay(fetcher);
+  const offsets = {
+    'HSBA.L': '+00:00',
+    'BT-A.L': '+00:00',
+    '0700.HK': '+08:00',
+    '7203.T': '+09:00',
+    '285A.T': '+09:00',
+  };
+  for (const [symbol, offset] of Object.entries(offsets)) {
+    expect(
+      (
+        await fetch(
+          `${origin}/api/yahoo/history?symbol=${symbol}&from=2025-07-01&to=2025-07-31`,
+        )
+      ).status,
+    ).toBe(200);
+    const url = new URL(String(fetcher.mock.calls.at(-1)![0]));
+    expect(url.pathname).toBe(`/v8/finance/chart/${symbol}`);
+    expect(Number(url.searchParams.get('period1'))).toBe(
+      Date.parse(`2025-07-01T00:00:00${offset}`) / 1000,
+    );
+    expect(Number(url.searchParams.get('period2'))).toBe(
+      Date.parse(`2025-07-31T00:00:00${offset}`) / 1000 + 86400,
+    );
+  }
+  for (const symbol of [
+    '700.HK',
+    '80700.HK',
+    'HSBA.HK',
+    'hsba.l',
+    '72030.T',
+    'A203.T',
+    'TOM.F',
+  ])
+    expect(
+      (
+        await fetch(
+          `${origin}/api/yahoo/history?symbol=${symbol}&from=2025-01-01&to=2025-02-01`,
+        )
+      ).status,
+    ).toBe(400);
+});
+
 it('blocks foreign origins, non-GET methods, invalid symbols, excessive ranges, and arbitrary destinations before contacting Yahoo', async () => {
   const fetcher = vi.fn<typeof fetch>();
   const origin = await relay(fetcher);

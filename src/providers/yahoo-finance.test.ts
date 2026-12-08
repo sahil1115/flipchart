@@ -1,9 +1,14 @@
 import { expect, it, vi } from 'vitest';
 import {
   YahooFinanceProvider,
+  marketOfListing,
   yahooListing,
+  yahooMarketIds,
+  yahooMarketOf,
+  yahooMarkets,
   yahooNseListing,
 } from './yahoo-finance';
+import { relaySymbolPattern } from '../server/yahoo-relay';
 import type { HistoryRequest } from './types';
 import { LiveSession } from './live-session';
 import { yahooHistory } from '../../tests/fixtures/yahoo-finance';
@@ -83,6 +88,72 @@ it('builds validated listings for NSE and US symbols', () => {
     expect(() => yahooListing(value, 'us')).toThrow();
 });
 
+it("builds London, Hong Kong and Tokyo listings in Yahoo's form", () => {
+  expect(yahooListing('hsba', 'uk')).toMatchObject({
+    id: 'live:yahoo-finance:HSBA.L',
+    symbol: 'HSBA.L',
+    exchange: 'LSE',
+    mic: 'XLON',
+    currency: 'GBX',
+    timezone: 'Europe/London',
+  });
+  expect(yahooListing('BT.A', 'uk').symbol).toBe('BT-A.L');
+  expect(yahooListing('av.', 'uk').symbol).toBe('AV.L');
+  expect(yahooListing('SHEL.L', 'uk').symbol).toBe('SHEL.L');
+  expect(yahooListing('700', 'hk')).toMatchObject({
+    symbol: '0700.HK',
+    exchange: 'HKEX',
+    currency: 'HKD',
+    timezone: 'Asia/Hong_Kong',
+  });
+  // HKEX writes five digits; Yahoo writes four.
+  expect(yahooListing('00005', 'hk').symbol).toBe('0005.HK');
+  expect(yahooListing('2800.hk', 'hk').symbol).toBe('2800.HK');
+  expect(yahooListing('7203', 'japan')).toMatchObject({
+    symbol: '7203.T',
+    exchange: 'TSE',
+    currency: 'JPY',
+    timezone: 'Asia/Tokyo',
+  });
+  expect(yahooListing('285a.t', 'japan').symbol).toBe('285A.T');
+  for (const [value, market] of [
+    ['80700', 'hk'],
+    ['Tencent Holdings', 'hk'],
+    ['72030', 'japan'],
+    ['A203', 'japan'],
+    ['../x', 'uk'],
+    ['HSBA.HK', 'uk'],
+  ] as const)
+    expect(() => yahooListing(value, market)).toThrow();
+});
+
+it("keeps every market's symbols inside the relay and its suffix unique", () => {
+  const examples = {
+    india: 'RELIANCE',
+    us: 'AAPL',
+    uk: 'HSBA',
+    hk: '0700',
+    japan: '7203',
+  };
+  for (const id of yahooMarketIds) {
+    const { symbol } = yahooListing(examples[id], id);
+    expect(symbol).toMatch(relaySymbolPattern);
+    expect(yahooMarketOf(symbol)).toBe(id);
+  }
+  expect(yahooMarketOf('BRK-B')).toBe('us');
+  expect(marketOfListing('HSBA.L', 'GBX')).toBe('uk');
+  expect(marketOfListing('VUAG.L', 'GBP')).toBe('uk');
+  // Imported files without a Yahoo suffix fall back to their currency.
+  expect(marketOfListing('RELIANCE', 'INR')).toBe('india');
+  expect(marketOfListing('7203', 'JPY')).toBe('japan');
+  expect(marketOfListing('SAP', 'EUR')).toBeNull();
+  expect(Object.keys(yahooMarkets.uk.currencies)).toEqual([
+    'GBp',
+    'GBP',
+    'USD',
+  ]);
+});
+
 it('searches by name or symbol and keeps only stocks and ETFs on the chosen market', async () => {
   const { api, fetcher } = provider(searchPayload);
   const us = await api.searchSymbol('apple', '', signal(), { market: 'us' });
@@ -116,6 +187,168 @@ it('searches by name or symbol and keeps only stocks and ETFs on the chosen mark
   expect(
     (await api.searchSymbol('reliance', '', signal())).map((l) => l.symbol),
   ).toEqual(['RELIANCE.NS']);
+});
+
+it('searches London, Hong Kong and Tokyo, leaving out other counters', async () => {
+  const { api } = provider({
+    quotes: [
+      { exchange: 'NYQ', quoteType: 'EQUITY', symbol: 'HSBC' },
+      {
+        exchange: 'HKG',
+        quoteType: 'EQUITY',
+        symbol: '0005.HK',
+        longname: 'HSBC Holdings plc',
+      },
+      {
+        exchange: 'LSE',
+        quoteType: 'EQUITY',
+        symbol: 'HSBA.L',
+        longname: 'HSBC Holdings plc',
+      },
+      {
+        exchange: 'LSE',
+        quoteType: 'ETF',
+        symbol: 'ISF.L',
+        longname: 'iShares Core FTSE 100',
+      },
+      { exchange: 'HKG', quoteType: 'MUTUALFUND', symbol: '0P00008SPX.HK' },
+      // The renminbi counter of Tencent.
+      { exchange: 'HKG', quoteType: 'EQUITY', symbol: '80700.HK' },
+      {
+        exchange: 'JPX',
+        quoteType: 'EQUITY',
+        symbol: '7203.T',
+        longname: 'Toyota Motor Corporation',
+      },
+      { exchange: 'FRA', quoteType: 'EQUITY', symbol: 'TOM.F' },
+    ],
+  });
+  const find = async (market: string) =>
+    (await api.searchSymbol('hsbc', '', signal(), { market })).map(
+      (listing) => `${listing.symbol} ${listing.exchange} ${listing.currency}`,
+    );
+  expect(await find('uk')).toEqual(['HSBA.L LSE GBX', 'ISF.L LSE GBX']);
+  expect(await find('hk')).toEqual(['0005.HK HKEX HKD']);
+  expect(await find('japan')).toEqual(['7203.T TSE JPY']);
+  expect(await find('us')).toEqual(['HSBC NYSE USD']);
+});
+
+it('loads London history in pence, pounds or dollars and refuses other currencies', async () => {
+  const london = (currency: string) => {
+    const payload = yahooHistory(3);
+    const result = payload.chart.result[0]!;
+    Object.assign(result.meta, {
+      symbol: 'HSBA.L',
+      currency,
+      exchangeName: 'LSE',
+      exchangeTimezoneName: 'Europe/London',
+      longName: 'HSBC Holdings plc',
+    });
+    result.timestamp = result.timestamp.map(
+      (_, index) => Date.UTC(2025, 0, 2 + index, 8) / 1000,
+    );
+    return payload;
+  };
+  const londonRequest: HistoryRequest = {
+    ...request,
+    listing: yahooListing('HSBA', 'uk'),
+  };
+  const pence = await provider(london('GBp')).api.getOHLCV(
+    londonRequest,
+    '',
+    signal(),
+  );
+  expect(pence.metadata.listing).toMatchObject({
+    symbol: 'HSBA.L',
+    currency: 'GBX',
+    exchange: 'LSE',
+    timezone: 'Europe/London',
+  });
+  expect(pence.candles[0]!.time).toBe('2025-01-02');
+  const pounds = await provider(london('GBP')).api.getOHLCV(
+    londonRequest,
+    '',
+    signal(),
+  );
+  expect(pounds.metadata.listing.currency).toBe('GBP');
+  // A loaded pound-quoted listing can be requested again.
+  await expect(
+    provider(london('GBP')).api.getOHLCV(
+      { ...londonRequest, listing: pounds.metadata.listing },
+      '',
+      signal(),
+    ),
+  ).resolves.toMatchObject({ metadata: { listing: { currency: 'GBP' } } });
+  // Compass and IHG trade in dollars in London.
+  const dollars = await provider(london('USD')).api.getOHLCV(
+    londonRequest,
+    '',
+    signal(),
+  );
+  expect(dollars.metadata.listing).toMatchObject({
+    currency: 'USD',
+    timezone: 'Europe/London',
+  });
+  await expect(
+    provider(london('EUR')).api.getOHLCV(londonRequest, '', signal()),
+  ).rejects.toMatchObject({
+    category: 'unsupported-listing',
+    message: expect.stringContaining(
+      'in EUR, which FlipChart does not load for this market (GBp, GBP or USD only)',
+    ),
+  });
+});
+
+it('dates Hong Kong and Tokyo bars in their own time zones', async () => {
+  const asia = (
+    symbol: string,
+    currency: string,
+    exchangeName: string,
+    zone: string,
+    utcHour: number,
+  ) => {
+    const payload = yahooHistory(2);
+    const result = payload.chart.result[0]!;
+    Object.assign(result.meta, {
+      symbol,
+      currency,
+      exchangeName,
+      exchangeTimezoneName: zone,
+    });
+    // 09:30 in Hong Kong and 09:00 in Tokyo are the previous evening in UTC
+    // only for Tokyo's midnight-adjacent stamps; both stay on their own date.
+    result.timestamp = [
+      Date.UTC(2025, 0, 6, utcHour, 30) / 1000,
+      Date.UTC(2025, 0, 7, utcHour, 30) / 1000,
+    ];
+    return payload;
+  };
+  const hk = await provider(
+    asia('0700.HK', 'HKD', 'HKG', 'Asia/Hong_Kong', 1),
+  ).api.getOHLCV(
+    { ...request, listing: yahooListing('700', 'hk') },
+    '',
+    signal(),
+  );
+  expect(hk.candles.map((bar) => bar.time)).toEqual([
+    '2025-01-06',
+    '2025-01-07',
+  ]);
+  const tokyo = await provider(
+    asia('7203.T', 'JPY', 'JPX', 'Asia/Tokyo', 0),
+  ).api.getOHLCV(
+    { ...request, listing: yahooListing('7203', 'japan') },
+    '',
+    signal(),
+  );
+  expect(tokyo.candles.map((bar) => bar.time)).toEqual([
+    '2025-01-06',
+    '2025-01-07',
+  ]);
+  expect(tokyo.metadata.listing).toMatchObject({
+    currency: 'JPY',
+    mic: 'XTKS',
+  });
 });
 
 it('falls back to the typed symbol when search is empty or unavailable, but not for names', async () => {
@@ -182,8 +415,18 @@ it('loads US history with USD, New York dates and exchange-code validation', asy
     timezone: 'America/New_York',
     name: 'Apple Inc.',
   });
+  // A line in another currency is named and refused.
+  await expect(
+    provider(us((meta) => (meta.currency = 'INR'))).api.getOHLCV(
+      usRequest,
+      '',
+      signal(),
+    ),
+  ).rejects.toMatchObject({
+    category: 'unsupported-listing',
+    message: expect.stringContaining('Yahoo quotes AAPL in INR'),
+  });
   const mismatches: ((meta: Record<string, unknown>) => void)[] = [
-    (meta) => (meta.currency = 'INR'),
     (meta) => (meta.exchangeName = 'NSI'),
     (meta) => (meta.exchangeName = 'SNP'),
     (meta) => (meta.exchangeTimezoneName = 'Asia/Kolkata'),
@@ -231,10 +474,12 @@ it('loads a keyless session through the base-aware relay and preserves provider 
 });
 
 it('rejects identity mismatches, malformed arrays, invalid OHLC, and excessive responses', async () => {
+  const wrongCurrency = yahooHistory();
+  wrongCurrency.chart.result[0]!.meta.currency = 'USD';
+  await expect(
+    provider(wrongCurrency).api.getOHLCV(request, '', signal()),
+  ).rejects.toMatchObject({ category: 'unsupported-listing' });
   const mutations = [
-    (data: ReturnType<typeof yahooHistory>) => {
-      data.chart.result[0]!.meta.currency = 'USD';
-    },
     (data: ReturnType<typeof yahooHistory>) => {
       data.chart.result[0]!.meta.symbol = 'OTHER.NS';
     },
@@ -244,8 +489,10 @@ it('rejects identity mismatches, malformed arrays, invalid OHLC, and excessive r
     (data: ReturnType<typeof yahooHistory>) => {
       data.chart.result[0]!.indicators.quote[0]!.volume.pop();
     },
+    // Inconsistent prices on more than 1% of sessions.
     (data: ReturnType<typeof yahooHistory>) => {
-      data.chart.result[0]!.indicators.quote[0]!.high[0] = 1;
+      for (let index = 0; index < 4; index++)
+        data.chart.result[0]!.indicators.quote[0]!.high[index] = 1;
     },
     (data: ReturnType<typeof yahooHistory>) => {
       data.chart.result[0]!.timestamp[0] = Date.UTC(2024, 0, 1) / 1000;
@@ -306,6 +553,27 @@ it('skips partially empty slots, accepts the NSE exchange alias and tolerates a 
     signal(),
   );
   expect(clean.metadata.skippedSessions).toBeUndefined();
+});
+
+it('skips a session whose open or close lies outside its own range, without changing it', async () => {
+  const payload = yahooHistory();
+  const quote = payload.chart.result[0]!.indicators.quote[0]!;
+  // Yahoo's London bars on 1 May 2024 look like this: open above the high.
+  quote.open[10] = quote.high[10]! + 5;
+  quote.low[20] = quote.close[20]! + 1;
+  quote.high[30] = null as unknown as number;
+  const data = await provider(payload).api.getOHLCV(request, '', signal());
+  expect(data.candles).toHaveLength(297);
+  expect(data.metadata.skippedSessions).toBe(3);
+  expect(data.candles.map((bar) => bar.time)).not.toContain('2025-01-11');
+  // Every kept bar is exactly as supplied.
+  expect(data.candles[10]).toMatchObject({
+    time: '2025-01-12',
+    open: quote.open[11],
+    high: quote.high[11],
+    low: quote.low[11],
+    close: quote.close[11],
+  });
 });
 
 it('names the failed validation in the malformed-response message', async () => {

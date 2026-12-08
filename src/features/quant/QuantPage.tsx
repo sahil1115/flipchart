@@ -11,8 +11,10 @@ import { exchangeDate } from '../../providers/twelve-data';
 import { ProviderError } from '../../providers/types';
 import {
   YahooFinanceProvider,
+  marketOfListing,
   yahooListing,
 } from '../../providers/yahoo-finance';
+import type { YahooMarket } from '../../providers/yahoo-finance';
 import {
   checkPrices,
   formatNumber,
@@ -46,11 +48,14 @@ import {
   TailDots,
 } from './QuantCharts';
 
-type Market = 'india' | 'us';
+type Market = YahooMarket;
 /** Index funds to compare with, per market; the first is the default. */
 const indexChoices: Record<Market, { ticker: string; name: string }[]> = {
   india: [benchmarks.nse],
   us: [benchmarks.sp500, benchmarks.nasdaq100, benchmarks.dow],
+  uk: [benchmarks.ftse100],
+  hk: [benchmarks.hangseng],
+  japan: [{ ticker: '1306', name: 'TOPIX (1306)' }, benchmarks.nikkei225],
 };
 const periodLabel: Record<ReturnPeriod, string> = {
   daily: 'Daily',
@@ -69,9 +74,7 @@ const safeToday = (timezone: string | null) => {
 /** The market whose index funds fit this stock, if any. */
 function marketOf(dataset: Dataset): Market | null {
   const { symbol, currency } = dataset.metadata.listing;
-  if (symbol.endsWith('.NS') || currency === 'INR') return 'india';
-  if (currency === 'USD') return 'us';
-  return null;
+  return marketOfListing(symbol, currency);
 }
 const dateText = (date: string) =>
   new Intl.DateTimeFormat('en-GB', {
@@ -645,15 +648,34 @@ function DragCard({
   );
 }
 
-/** ₹1,00,000 for rupees, otherwise 10,000 of the listing's currency. */
-function moneyAtRisk(currency: string | null, loss: number) {
-  if (!currency || !(loss < 0)) return null;
-  const amount = currency === 'INR' ? 100_000 : 10_000;
+/**
+ * A sum of money that means something in each market: ₹1,00,000, £10,000
+ * (London prices in pence count in pounds), HK$100,000, ¥1,000,000, and
+ * otherwise 10,000 of the listing's currency.
+ */
+const stakes: Record<
+  string,
+  { amount: number; currency: string; locale: string }
+> = {
+  INR: { amount: 100_000, currency: 'INR', locale: 'en-IN' },
+  GBX: { amount: 10_000, currency: 'GBP', locale: 'en-GB' },
+  GBP: { amount: 10_000, currency: 'GBP', locale: 'en-GB' },
+  HKD: { amount: 100_000, currency: 'HKD', locale: 'en-US' },
+  JPY: { amount: 1_000_000, currency: 'JPY', locale: 'en-US' },
+};
+function moneyAtRisk(listingCurrency: string | null, loss: number) {
+  if (!listingCurrency || !(loss < 0)) return null;
+  const { amount, currency, locale } = stakes[listingCurrency] ?? {
+    amount: 10_000,
+    currency: listingCurrency,
+    locale: 'en-US',
+  };
   try {
-    const money = new Intl.NumberFormat(
-      currency === 'INR' ? 'en-IN' : 'en-US',
-      { style: 'currency', currency, maximumFractionDigits: 0 },
-    );
+    const money = new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 0,
+    });
     return {
       label: `On ${money.format(amount)}`,
       value: `${money.format((amount * -loss) / 100)} lost or more`,

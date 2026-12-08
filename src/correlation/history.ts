@@ -135,7 +135,7 @@ export async function fetchCloses(
     const meta = object(result.meta, 'metadata');
     if (
       meta.symbol !== symbol ||
-      meta.currency !== market.currency ||
+      !market.currencies.includes(String(meta.currency)) ||
       meta.exchangeTimezoneName !== market.timezone ||
       !['EQUITY', 'ETF'].includes(String(meta.instrumentType)) ||
       meta.dataGranularity !== '1d'

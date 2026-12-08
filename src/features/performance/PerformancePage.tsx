@@ -384,8 +384,7 @@ export function PerformancePage({
           Show index ({benchmarks[market.id].ticker})
         </label>
         <label className="correlation-tickers">
-          Tickers ({market.suffix ? 'NSE symbols' : 'US tickers'}, up to{' '}
-          {maxStocks}, editable)
+          Tickers ({market.tickerNoun}, up to {maxStocks}, editable)
           <input
             aria-label="Tickers"
             value={tickerText}

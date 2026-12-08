@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GlassPanel } from '../../components/GlassPanel';
 import { SplitChart } from '../../charts/SplitChart';
+import { formatPrice } from '../../data/currency';
 import type { Dataset, TradingDate } from '../../data/types';
 import type { Parameters } from '../../indicators/core';
 import type {
@@ -207,13 +208,7 @@ export function DatasetWorkspace({
     change !== null && previous && previous.close !== 0
       ? (change / previous.close) * 100
       : null;
-  const money = (value: number) =>
-    listing.currency
-      ? value.toLocaleString('en-US', {
-          style: 'currency',
-          currency: listing.currency,
-        })
-      : value.toFixed(2);
+  const money = (value: number) => formatPrice(value, listing.currency);
   const unknownVolume = dataset.candles.filter(
     (candle) => candle.volume === null,
   ).length;
@@ -367,8 +362,8 @@ export function DatasetWorkspace({
         <div className="notice" role="status">
           {metadata.skippedSessions.toLocaleString('en-US')}{' '}
           {metadata.skippedSessions === 1 ? 'session was' : 'sessions were'}{' '}
-          skipped because the provider returned missing prices. They are not
-          filled in or estimated.
+          skipped because the provider returned missing or inconsistent prices.
+          They are not filled in, corrected or estimated.
         </div>
       ) : null}
       {unknownVolume > 0 && (

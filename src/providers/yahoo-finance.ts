@@ -10,25 +10,71 @@ import { ProviderError } from './types';
 import { exchangeDate } from './twelve-data';
 import type { ConnectedProvider, ConnectionReport } from './twelve-data';
 
-export type YahooMarket = 'india' | 'us';
-interface MarketConfig {
-  currency: string;
+export type YahooMarket = 'india' | 'us' | 'uk' | 'hk' | 'japan';
+export interface YahooMarketConfig {
+  /** Shown in the country menus. */
+  label: string;
+  placeholder: string;
+  /** Yahoo's symbol suffix; US tickers have none. */
+  suffix: '' | '.NS' | '.L' | '.HK' | '.T';
+  /** A ticker without its suffix, as Yahoo writes it. */
+  pattern: RegExp;
+  /** Typed text, upper-cased, to Yahoo's ticker without the suffix. */
+  normalize: (text: string) => string;
+  /** Said when typed text is not a ticker of this market. */
+  example: string;
+  /** What the market's tickers are called, e.g. "London tickers". */
+  tickerNoun: string;
+  /**
+   * Currencies Yahoo may quote for this market, and the listing currency
+   * each becomes; the first is assumed until history confirms it. Yahoo
+   * quotes most London lines in pence as GBp, stored as GBX; a few, such as
+   * Compass and IHG, trade in pounds or dollars.
+   */
+  currencies: Record<string, string>;
   timezone: string;
+  /** Exchange and MIC of a typed symbol, before a search result names them. */
+  listing: { exchange: string; mic: string | null };
   /** Yahoo `exchange` codes accepted for this market. */
   exchanges: Record<string, { exchange: string; mic: string | null }>;
 }
-export const yahooMarkets: Record<YahooMarket, MarketConfig> = {
+/** "a", "a or b", "a, b or c". */
+const listOr = (items: string[]) =>
+  items.length > 1
+    ? `${items.slice(0, -1).join(', ')} or ${items.at(-1)}`
+    : (items[0] ?? '');
+const strip = (suffix: string) => (text: string) =>
+  text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
+export const yahooMarkets: Record<YahooMarket, YahooMarketConfig> = {
   india: {
-    currency: 'INR',
+    label: 'India (NSE)',
+    placeholder: 'Company or NSE symbol, e.g. Reliance',
+    suffix: '.NS',
+    pattern: /^[A-Z0-9][A-Z0-9&_-]{0,39}$/,
+    normalize: strip('.NS'),
+    example:
+      'Enter an NSE trading symbol, such as RELIANCE.NS, TCS.NS, or M&M.NS.',
+    tickerNoun: 'NSE symbols',
+    currencies: { INR: 'INR' },
     timezone: 'Asia/Kolkata',
+    listing: { exchange: 'NSE', mic: 'XNSE' },
     exchanges: {
       NSI: { exchange: 'NSE', mic: 'XNSE' },
       NSE: { exchange: 'NSE', mic: 'XNSE' },
     },
   },
   us: {
-    currency: 'USD',
+    label: 'United States (NASDAQ · NYSE)',
+    placeholder: 'Company or ticker, e.g. Apple or AAPL',
+    suffix: '',
+    pattern: /^[A-Z][A-Z0-9-]{0,9}$/,
+    // Yahoo writes class shares with a hyphen: BRK.B is BRK-B.
+    normalize: (text) => text.replace(/\./g, '-'),
+    example: 'Enter a US ticker, such as AAPL, MSFT, or BRK-B.',
+    tickerNoun: 'US tickers',
+    currencies: { USD: 'USD' },
     timezone: 'America/New_York',
+    listing: { exchange: 'US', mic: null },
     exchanges: {
       NMS: { exchange: 'NASDAQ', mic: 'XNAS' },
       NGM: { exchange: 'NASDAQ', mic: 'XNAS' },
@@ -39,37 +85,101 @@ export const yahooMarkets: Record<YahooMarket, MarketConfig> = {
       BTS: { exchange: 'Cboe BZX', mic: 'BATS' },
     },
   },
+  uk: {
+    label: 'United Kingdom (LSE)',
+    placeholder: 'Company or LSE ticker, e.g. HSBC or HSBA',
+    suffix: '.L',
+    pattern: /^[A-Z0-9][A-Z0-9-]{0,9}$/,
+    // A class letter takes a hyphen (BT.A is BT-A.L) and a trailing dot goes
+    // (AV. is AV.L); any other dot, such as another market's suffix, is refused.
+    normalize: (text) =>
+      strip('.L')(text)
+        .replace(/\.$/, '')
+        .replace(/\.([A-Z])$/, '-$1'),
+    example: 'Enter a London ticker, such as HSBA.L, SHEL.L, or BT-A.L.',
+    tickerNoun: 'London tickers',
+    currencies: { GBp: 'GBX', GBP: 'GBP', USD: 'USD' },
+    timezone: 'Europe/London',
+    listing: { exchange: 'LSE', mic: 'XLON' },
+    exchanges: { LSE: { exchange: 'LSE', mic: 'XLON' } },
+  },
+  hk: {
+    label: 'Hong Kong (HKEX)',
+    placeholder: 'Company or stock code, e.g. Tencent or 0700',
+    suffix: '.HK',
+    // Four digits; five-digit codes are mostly renminbi counters.
+    pattern: /^\d{4}$/,
+    // HKEX writes 00700; Yahoo writes 0700.HK.
+    normalize: (text) => {
+      const code = strip('.HK')(text);
+      return /^\d{1,5}$/.test(code)
+        ? String(Number(code)).padStart(4, '0')
+        : code;
+    },
+    example:
+      'Enter a Hong Kong stock code, such as 0700.HK, 0005.HK, or 2800.HK.',
+    tickerNoun: 'HKEX codes',
+    currencies: { HKD: 'HKD' },
+    timezone: 'Asia/Hong_Kong',
+    listing: { exchange: 'HKEX', mic: 'XHKG' },
+    exchanges: { HKG: { exchange: 'HKEX', mic: 'XHKG' } },
+  },
+  japan: {
+    label: 'Japan (Tokyo)',
+    placeholder: 'Company or stock code, e.g. Toyota or 7203',
+    suffix: '.T',
+    // Four characters; codes issued since 2024 can end in a letter (285A).
+    pattern: /^[0-9][0-9A-Z]{3}$/,
+    normalize: strip('.T'),
+    example: 'Enter a Tokyo stock code, such as 7203.T, 6758.T, or 285A.T.',
+    tickerNoun: 'Tokyo codes',
+    currencies: { JPY: 'JPY' },
+    timezone: 'Asia/Tokyo',
+    listing: { exchange: 'TSE', mic: 'XTKS' },
+    exchanges: { JPX: { exchange: 'TSE', mic: 'XTKS' } },
+  },
 };
-const usTicker = /^[A-Z][A-Z0-9-]{0,9}$/;
+export const yahooMarketIds = Object.keys(yahooMarkets) as YahooMarket[];
+export const isYahooMarket = (value: unknown): value is YahooMarket =>
+  typeof value === 'string' && Object.hasOwn(yahooMarkets, value);
+/** The market a Yahoo symbol belongs to, by its suffix; bare tickers are US. */
 export const yahooMarketOf = (symbol: string): YahooMarket =>
-  symbol.endsWith('.NS') ? 'india' : 'us';
+  yahooMarketIds.find(
+    (id) => yahooMarkets[id].suffix && symbol.endsWith(yahooMarkets[id].suffix),
+  ) ?? 'us';
+/**
+ * The market of any listing, including an imported one: by Yahoo suffix,
+ * otherwise by currency. Null when neither fits a supported market.
+ */
+export function marketOfListing(
+  symbol: string,
+  currency: string | null,
+): YahooMarket | null {
+  const bySuffix = yahooMarketOf(symbol);
+  if (bySuffix !== 'us') return bySuffix;
+  return (
+    yahooMarketIds.find(
+      (id) =>
+        currency !== null &&
+        Object.values(yahooMarkets[id].currencies).includes(currency),
+    ) ?? null
+  );
+}
 
 /** A listing built from a typed symbol; Yahoo confirms it when history loads. */
 export function yahooListing(query: string, market: YahooMarket): Listing {
   const config = yahooMarkets[market];
-  const text = query.trim().toUpperCase();
-  const symbol =
-    market === 'india'
-      ? `${text.replace(/\.NS$/, '')}.NS`
-      : text.replace(/\./g, '-');
-  if (
-    market === 'india'
-      ? !/^[A-Z0-9][A-Z0-9&_-]{0,39}\.NS$/.test(symbol)
-      : !usTicker.test(symbol)
-  )
-    throw new ProviderError(
-      'unsupported-listing',
-      market === 'india'
-        ? 'Enter an NSE trading symbol, such as RELIANCE.NS, TCS.NS, or M&M.NS.'
-        : 'Enter a US ticker, such as AAPL, MSFT, or BRK-B.',
-    );
+  const ticker = config.normalize(query.trim().toUpperCase());
+  if (!config.pattern.test(ticker))
+    throw new ProviderError('unsupported-listing', config.example);
+  const symbol = `${ticker}${config.suffix}`;
   return {
     id: `live:yahoo-finance:${symbol}`,
     symbol,
     name: null,
-    exchange: market === 'india' ? 'NSE' : 'US',
-    mic: market === 'india' ? 'XNSE' : null,
-    currency: config.currency,
+    exchange: config.listing.exchange,
+    mic: config.listing.mic,
+    currency: Object.values(config.currencies)[0]!,
     timezone: config.timezone,
   };
 }
@@ -93,9 +203,12 @@ function searchListings(payload: unknown, market: YahooMarket): Listing[] {
       !place ||
       typeof quote.symbol !== 'string' ||
       !['EQUITY', 'ETF'].includes(String(quote.quoteType)) ||
-      (market === 'india'
-        ? !quote.symbol.endsWith('.NS')
-        : !usTicker.test(quote.symbol))
+      yahooMarketOf(quote.symbol) !== market ||
+      !config.pattern.test(
+        config.suffix
+          ? quote.symbol.slice(0, -config.suffix.length)
+          : quote.symbol,
+      )
     )
       continue;
     const name = [quote.longname, quote.shortname].find(
@@ -135,7 +248,9 @@ export class YahooFinanceProvider implements ConnectedProvider {
     const cancelled = () =>
       new ProviderError('cancelled', 'The request was cancelled.');
     if (signal.aborted) throw cancelled();
-    const market: YahooMarket = options.market === 'us' ? 'us' : 'india';
+    const market: YahooMarket = isYahooMarket(options.market)
+      ? options.market
+      : 'india';
     const text = query.trim();
     let typed: Listing | null = null;
     try {
@@ -238,7 +353,7 @@ export class YahooFinanceProvider implements ConnectedProvider {
     const listing = request.listing;
     if (
       expected.id !== listing.id ||
-      expected.currency !== listing.currency ||
+      !Object.values(config.currencies).includes(listing.currency ?? '') ||
       expected.timezone !== listing.timezone ||
       !isTradingDate(request.from) ||
       !isTradingDate(request.to) ||
@@ -320,8 +435,17 @@ export class YahooFinanceProvider implements ConnectedProvider {
       const result = object(chart.result[0], 'Yahoo history');
       const meta = object(result.meta, 'Yahoo metadata');
       if (
+        meta.symbol === listing.symbol &&
+        typeof meta.currency === 'string' &&
+        !Object.hasOwn(config.currencies, meta.currency)
+      )
+        throw new ProviderError(
+          'unsupported-listing',
+          `Yahoo quotes ${listing.symbol} in ${meta.currency.slice(0, 8)}, which FlipChart does not load for this market (${listOr(Object.keys(config.currencies))} only).`,
+        );
+      if (
         meta.symbol !== listing.symbol ||
-        meta.currency !== config.currency ||
+        !Object.hasOwn(config.currencies, String(meta.currency)) ||
         !Object.hasOwn(config.exchanges, String(meta.exchangeName)) ||
         meta.exchangeTimezoneName !== config.timezone ||
         !['EQUITY', 'ETF'].includes(String(meta.instrumentType)) ||
@@ -354,6 +478,7 @@ export class YahooFinanceProvider implements ConnectedProvider {
       const now = this.now();
       const today = exchangeDate(listing.timezone, now);
       let skipped = 0;
+      let inconsistent = 0;
       const candles = normalizeCandles(
         result.timestamp.flatMap((stamp, index): Candle[] => {
           if (typeof stamp !== 'number' || !Number.isInteger(stamp))
@@ -387,19 +512,35 @@ export class YahooFinanceProvider implements ConnectedProvider {
               volume < 0)
           )
             throw new Error('Invalid volume');
+          const [open, high, low, close] = fields as number[];
+          // Yahoo also has sessions whose open or close lies outside the day's
+          // own range: every London line on 1 May 2024, for one. Skip those
+          // too, never adjust them; a history full of them is still refused.
+          if (
+            low! > Math.min(open!, close!) ||
+            high! < Math.max(open!, close!)
+          ) {
+            skipped++;
+            inconsistent++;
+            return [];
+          }
           return [
             {
               time,
-              open: fields[0] as number,
-              high: fields[1] as number,
-              low: fields[2] as number,
-              close: fields[3] as number,
+              open: open!,
+              high: high!,
+              low: low!,
+              close: close!,
               volume: volume as number | null,
               ...(time >= today ? { incomplete: true } : {}),
             },
           ];
         }),
       );
+      if (inconsistent > Math.max(1, Math.floor(result.timestamp.length / 100)))
+        throw new Error(
+          `${inconsistent} sessions have an open or close outside their high–low range`,
+        );
       if (!candles.length)
         throw new ProviderError(
           'empty-response',
@@ -407,6 +548,7 @@ export class YahooFinanceProvider implements ConnectedProvider {
         );
       const actualListing = validateListing({
         ...listing,
+        currency: config.currencies[String(meta.currency)],
         name:
           typeof meta.longName === 'string'
             ? meta.longName

@@ -1,3 +1,9 @@
+import { yahooMarkets } from '../providers/yahoo-finance';
+import type {
+  YahooMarket,
+  YahooMarketConfig,
+} from '../providers/yahoo-finance';
+
 /**
  * Curated index members by industry, largest (approximate market cap) first.
  * There is no reliable free source for live constituents or market caps, so
@@ -5,7 +11,8 @@
  */
 export const constituentsAsOf = 'June 2026';
 
-export type MarketId = 'dow' | 'sp500' | 'nasdaq100' | 'nse';
+export type MarketId =
+  'dow' | 'sp500' | 'nasdaq100' | 'nse' | 'ftse100' | 'hangseng' | 'nikkei225';
 export interface Industry {
   id: string;
   name: string;
@@ -14,20 +21,35 @@ export interface Industry {
 export interface Market {
   id: MarketId;
   name: string;
-  currency: 'USD' | 'INR';
-  timezone: 'America/New_York' | 'Asia/Kolkata';
+  /** The Yahoo market its tickers are fetched from and checked against. */
+  yahoo: YahooMarket;
+  /** Currencies Yahoo may quote its tickers in. */
+  currencies: readonly string[];
+  timezone: string;
   /** Yahoo suffix appended to each ticker when fetching. */
-  suffix: '' | '.NS';
+  suffix: YahooMarketConfig['suffix'];
   tickerPattern: RegExp;
+  /** An edited ticker, upper-cased, in Yahoo's form without the suffix. */
+  normalizeTicker: (ticker: string) => string;
+  /** What its tickers are called, e.g. "London tickers". */
+  tickerNoun: string;
   industries: Industry[];
 }
 
-const us = {
-  currency: 'USD',
-  timezone: 'America/New_York',
-  suffix: '',
-  tickerPattern: /^[A-Z][A-Z0-9-]{0,9}$/,
-} as const;
+/** Currency, timezone and ticker rules come from the Yahoo market. */
+function fromYahoo(yahoo: YahooMarket) {
+  const config = yahooMarkets[yahoo];
+  return {
+    yahoo,
+    currencies: Object.keys(config.currencies),
+    timezone: config.timezone,
+    suffix: config.suffix,
+    tickerPattern: config.pattern,
+    normalizeTicker: config.normalize,
+    tickerNoun: config.tickerNoun,
+  };
+}
+const us = fromYahoo('us');
 
 export const markets: Market[] = [
   {
@@ -403,10 +425,7 @@ export const markets: Market[] = [
   {
     id: 'nse',
     name: 'NSE India',
-    currency: 'INR',
-    timezone: 'Asia/Kolkata',
-    suffix: '.NS',
-    tickerPattern: /^[A-Z0-9][A-Z0-9&_-]{0,39}$/,
+    ...fromYahoo('india'),
     industries: [
       {
         id: 'all',
@@ -570,29 +589,336 @@ export const markets: Market[] = [
       },
     ],
   },
+  {
+    id: 'ftse100',
+    name: 'FTSE 100',
+    ...fromYahoo('uk'),
+    industries: [
+      {
+        id: 'all',
+        name: 'All sectors (largest members)',
+        symbols: [
+          'HSBA',
+          'AZN',
+          'SHEL',
+          'ULVR',
+          'RR',
+          'BATS',
+          'RIO',
+          'GSK',
+          'BARC',
+          'BP',
+        ],
+      },
+      {
+        id: 'financials',
+        name: 'Banks & financials',
+        symbols: [
+          'HSBA',
+          'BARC',
+          'LLOY',
+          'NWG',
+          'LSEG',
+          'STAN',
+          'PRU',
+          'III',
+          'AV',
+          'LGEN',
+        ],
+      },
+      {
+        id: 'energy-mining',
+        name: 'Energy & mining',
+        symbols: ['SHEL', 'BP', 'RIO', 'GLEN', 'AAL', 'ANTO', 'FRES'],
+      },
+      {
+        id: 'consumer-staples',
+        name: 'Consumer staples',
+        symbols: [
+          'ULVR',
+          'BATS',
+          'DGE',
+          'TSCO',
+          'IMB',
+          'RKT',
+          'ABF',
+          'SBRY',
+          'CCH',
+        ],
+      },
+      {
+        id: 'health-care',
+        name: 'Health care',
+        symbols: ['AZN', 'GSK', 'HLN', 'SN', 'CTEC'],
+      },
+      {
+        id: 'industrials',
+        name: 'Industrials & defence',
+        symbols: ['RR', 'BA', 'BNZL', 'SMIN', 'WEIR', 'IMI', 'HLMA', 'ITRK'],
+      },
+      {
+        id: 'services',
+        name: 'Consumer & business services',
+        symbols: ['REL', 'CPG', 'EXPN', 'NXT', 'IHG', 'AUTO', 'WTB', 'KGF'],
+      },
+      {
+        id: 'utilities-telecom',
+        name: 'Utilities & telecom',
+        symbols: ['NG', 'SSE', 'UU', 'SVT', 'CNA', 'VOD', 'BT-A'],
+      },
+    ],
+  },
+  {
+    id: 'hangseng',
+    name: 'Hang Seng Index',
+    ...fromYahoo('hk'),
+    industries: [
+      {
+        id: 'all',
+        name: 'All sectors (largest members)',
+        symbols: [
+          '0700',
+          '9988',
+          '0005',
+          '1810',
+          '0939',
+          '1398',
+          '0941',
+          '1299',
+          '3690',
+          '0883',
+        ],
+      },
+      {
+        id: 'financials',
+        name: 'Banks & financials',
+        symbols: [
+          '0005',
+          '0939',
+          '1398',
+          '3988',
+          '1299',
+          '2318',
+          '0388',
+          '3968',
+          '2628',
+          '2388',
+        ],
+      },
+      {
+        id: 'technology',
+        name: 'Technology & internet',
+        symbols: [
+          '0700',
+          '9988',
+          '3690',
+          '1810',
+          '9618',
+          '9999',
+          '1024',
+          '9888',
+          '0981',
+          '0992',
+        ],
+      },
+      {
+        id: 'autos',
+        name: 'Autos & electric vehicles',
+        symbols: ['1211', '0175', '2015', '9868', '0285'],
+      },
+      {
+        id: 'consumer',
+        name: 'Consumer & casinos',
+        symbols: [
+          '2020',
+          '9633',
+          '0291',
+          '1929',
+          '0027',
+          '1928',
+          '2319',
+          '6862',
+          '0322',
+          '2331',
+        ],
+      },
+      {
+        id: 'energy-utilities',
+        name: 'Energy, utilities & telecom',
+        symbols: [
+          '0941',
+          '0883',
+          '0857',
+          '0386',
+          '1088',
+          '0762',
+          '0728',
+          '0002',
+          '0003',
+          '0006',
+        ],
+      },
+      {
+        id: 'property',
+        name: 'Property & conglomerates',
+        symbols: [
+          '0016',
+          '1113',
+          '0001',
+          '0823',
+          '1109',
+          '0688',
+          '0012',
+          '0019',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'nikkei225',
+    name: 'Nikkei 225',
+    ...fromYahoo('japan'),
+    industries: [
+      {
+        id: 'all',
+        name: 'All sectors (largest members)',
+        symbols: [
+          '7203',
+          '8306',
+          '6758',
+          '9984',
+          '6501',
+          '6857',
+          '8035',
+          '9983',
+          '8316',
+          '7974',
+        ],
+      },
+      {
+        id: 'semiconductors',
+        name: 'Semiconductors & equipment',
+        symbols: ['8035', '6857', '4063', '6146', '6723', '7735', '6920'],
+      },
+      {
+        id: 'electronics',
+        name: 'Electronics & IT',
+        symbols: [
+          '6758',
+          '6501',
+          '6702',
+          '6503',
+          '6981',
+          '6701',
+          '6954',
+          '6762',
+          '6594',
+        ],
+      },
+      {
+        id: 'autos-machinery',
+        name: 'Autos & machinery',
+        symbols: [
+          '7203',
+          '7267',
+          '6902',
+          '7269',
+          '7011',
+          '6367',
+          '6301',
+          '7012',
+          '7270',
+          '7201',
+        ],
+      },
+      {
+        id: 'financials',
+        name: 'Banks & financials',
+        symbols: [
+          '8306',
+          '8316',
+          '8411',
+          '8766',
+          '8591',
+          '8604',
+          '8750',
+          '8630',
+          '8725',
+          '8309',
+        ],
+      },
+      {
+        id: 'trading',
+        name: 'Trading houses',
+        symbols: ['8058', '8001', '8031', '8053', '8002', '8015', '2768'],
+      },
+      {
+        id: 'consumer',
+        name: 'Consumer & retail',
+        symbols: [
+          '9983',
+          '7974',
+          '3382',
+          '2914',
+          '4661',
+          '4452',
+          '2502',
+          '2802',
+          '8267',
+          '9843',
+        ],
+      },
+      {
+        id: 'health-care',
+        name: 'Pharma & health care',
+        symbols: [
+          '4502',
+          '4568',
+          '4519',
+          '7741',
+          '4578',
+          '4543',
+          '4503',
+          '4507',
+          '7733',
+          '4523',
+        ],
+      },
+      {
+        id: 'telecom-services',
+        name: 'Telecom & internet',
+        symbols: [
+          '9984',
+          '9432',
+          '9433',
+          '9434',
+          '6098',
+          '4689',
+          '4755',
+          '9766',
+        ],
+      },
+    ],
+  },
 ];
 
 export function findMarket(id: MarketId): Market {
   return markets.find((market) => market.id === id)!;
 }
 
-/** Parses an edited ticker list: upper-case, split on commas/spaces, deduplicated. */
+/**
+ * Parses an edited ticker list: upper-cased, split on commas and spaces, put
+ * in Yahoo's form (suffix removed, Hong Kong codes padded) and deduplicated.
+ * Invalid entries are reported as typed.
+ */
 export function parseTickers(market: Market, text: string) {
-  const tickers = [
-    ...new Set(
-      text
-        .toUpperCase()
-        .split(/[\s,]+/)
-        .map((value) =>
-          market.suffix && value.endsWith(market.suffix)
-            ? value.slice(0, -market.suffix.length)
-            : value,
-        )
-        .filter(Boolean),
-    ),
-  ];
-  return {
-    tickers: tickers.filter((ticker) => market.tickerPattern.test(ticker)),
-    invalid: tickers.filter((ticker) => !market.tickerPattern.test(ticker)),
-  };
+  const tickers: string[] = [];
+  const invalid: string[] = [];
+  for (const typed of new Set(text.toUpperCase().split(/[\s,]+/))) {
+    if (!typed) continue;
+    const ticker = market.normalizeTicker(typed);
+    if (!market.tickerPattern.test(ticker)) invalid.push(typed);
+    else if (!tickers.includes(ticker)) tickers.push(ticker);
+  }
+  return { tickers, invalid };
 }

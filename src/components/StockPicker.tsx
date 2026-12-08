@@ -4,19 +4,14 @@ import { LiveSession } from '../providers/live-session';
 import { exchangeDate, MAX_PROVIDER_BARS } from '../providers/twelve-data';
 import { ProviderError } from '../providers/types';
 import type { HistoryRequest } from '../providers/types';
-import { YahooFinanceProvider } from '../providers/yahoo-finance';
+import {
+  YahooFinanceProvider,
+  yahooMarketIds,
+  yahooMarkets,
+} from '../providers/yahoo-finance';
+import type { YahooMarket } from '../providers/yahoo-finance';
 
-const countries = {
-  india: {
-    label: 'India (NSE)',
-    placeholder: 'Company or NSE symbol, e.g. Reliance',
-  },
-  us: {
-    label: 'United States (NASDAQ · NYSE)',
-    placeholder: 'Company or ticker, e.g. Apple or AAPL',
-  },
-} as const;
-type Country = keyof typeof countries;
+type Country = YahooMarket;
 const spans = [3, 5, 10, 15] as const;
 export type Span = (typeof spans)[number];
 
@@ -143,8 +138,9 @@ export function StockPicker({
       const dataset = await session.load(request(selected, years, session));
       if (token !== operation.current) return;
       onDataset(dataset);
+      const skipped = dataset.metadata.skippedSessions ?? 0;
       setStatus(
-        `Loaded ${dataset.candles.length.toLocaleString('en-US')} daily bars, ${dataset.metadata.coverage?.from} – ${dataset.metadata.coverage?.to}.`,
+        `Loaded ${dataset.candles.length.toLocaleString('en-US')} daily bars, ${dataset.metadata.coverage?.from} – ${dataset.metadata.coverage?.to}.${skipped ? ` ${skipped.toLocaleString('en-US')} ${skipped === 1 ? 'session' : 'sessions'} with missing or inconsistent prices skipped.` : ''}`,
       );
     } catch (failure) {
       if (
@@ -194,9 +190,9 @@ export function StockPicker({
             setError('');
           }}
         >
-          {Object.entries(countries).map(([id, item]) => (
+          {yahooMarketIds.map((id) => (
             <option key={id} value={id}>
-              {item.label}
+              {yahooMarkets[id].label}
             </option>
           ))}
         </select>
@@ -205,7 +201,7 @@ export function StockPicker({
         Stock
         <input
           aria-label={searchLabel}
-          placeholder={countries[country].placeholder}
+          placeholder={yahooMarkets[country].placeholder}
           maxLength={80}
           autoComplete="off"
           spellCheck={false}

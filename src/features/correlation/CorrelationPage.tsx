@@ -335,7 +335,7 @@ export function CorrelationPage({
           </div>
         </fieldset>
         <label className="correlation-tickers">
-          Tickers ({market.suffix ? 'NSE symbols' : 'US tickers'}, editable)
+          Tickers ({market.tickerNoun}, editable)
           <input
             aria-label="Tickers"
             value={tickerText}
