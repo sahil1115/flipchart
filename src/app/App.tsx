@@ -50,6 +50,7 @@ import type { ConnectedProvider } from '../providers/twelve-data';
 import { LiveSession } from '../providers/live-session';
 import { useDashboard } from '../state/dashboard';
 import { readCredential } from '../storage/provider-credential';
+import { hostedPreview, yahooName } from '../sample/preview';
 
 type LoadState =
   | { status: 'initial' | 'loading' | 'error' }
@@ -265,7 +266,7 @@ export function App({
       ? {
           name:
             dataset.metadata.provider === 'yahoo-finance'
-              ? 'Yahoo Finance'
+              ? yahooName
               : dataset.metadata.provider === 'alpha-vantage'
                 ? 'Alpha Vantage'
                 : 'Twelve Data',
@@ -550,21 +551,22 @@ export function App({
             </span>
           </div>
           {/* The GitHub Pages copy is static, so it has no Yahoo relay. */}
-          {import.meta.env.VITE_HOSTED_PREVIEW === 'true' && (
+          {hostedPreview && (
             <div className="notice" role="note">
               <span>
-                <strong>This is just a preview.</strong> Pages that load Yahoo
-                Finance data (Correlation, Sector rotation, Performance, Monthly
-                returns, Quant analysis, and Yahoo stocks on the Chart tab) only
-                work when you{' '}
+                <strong>This is just a preview.</strong> Every page works here,
+                but the Yahoo Finance pages (Correlation, Sector rotation,
+                Performance, Monthly returns, Quant analysis, and Yahoo stocks
+                on the Chart tab) use generated sample prices, not real market
+                data.{' '}
                 <a
                   href="https://github.com/sahil1115/flipchart#run-locally"
                   target="_blank"
                   rel="noreferrer"
                 >
-                  run FlipChart locally
-                </a>
-                .
+                  Run FlipChart locally
+                </a>{' '}
+                for live prices.
               </span>
             </div>
           )}

@@ -3,6 +3,7 @@ import type { TradingDate } from '../data/types';
 import { object } from '../data/validate';
 import { exchangeDate } from '../providers/twelve-data';
 import { ProviderError } from '../providers/types';
+import { relayFetch } from '../sample/preview';
 import type { Market } from './markets';
 
 export interface CloseSeries {
@@ -70,8 +71,7 @@ export async function fetchCloses(
   ticker: string,
   signal: AbortSignal,
   {
-    fetcher = (input: RequestInfo | URL, init?: RequestInit) =>
-      fetch(input, init),
+    fetcher = relayFetch,
     base = import.meta.env.BASE_URL,
     now = new Date(),
     lookback = lookbackDays,

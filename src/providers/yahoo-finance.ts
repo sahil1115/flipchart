@@ -7,6 +7,7 @@ import type {
   SearchOptions,
 } from './types';
 import { ProviderError } from './types';
+import { hostedPreview, relayFetch } from '../sample/preview';
 import { exchangeDate } from './twelve-data';
 import type { ConnectedProvider, ConnectionReport } from './twelve-data';
 
@@ -234,8 +235,7 @@ export class YahooFinanceProvider implements ConnectedProvider {
   readonly id = 'yahoo-finance';
   readonly requiresCredential = false;
   constructor(
-    private readonly fetcher: typeof fetch = (input, init) =>
-      fetch(input, init),
+    private readonly fetcher: typeof fetch = relayFetch,
     private readonly now = () => new Date(),
     private readonly base = import.meta.env.BASE_URL,
   ) {}
@@ -562,7 +562,9 @@ export class YahooFinanceProvider implements ConnectedProvider {
           id: `live:yahoo-finance:${encodeURIComponent(JSON.stringify([listing.id, request.from, request.to]))}`,
           revision: crypto.randomUUID(),
           mode: 'live',
-          source: 'Data provided by Yahoo Finance (unofficial connection)',
+          source: hostedPreview
+            ? 'Generated sample prices from the FlipChart preview, not real market data'
+            : 'Data provided by Yahoo Finance (unofficial connection)',
           provider: this.id,
           listing: actualListing,
           interval: 'daily',

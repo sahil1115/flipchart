@@ -32,6 +32,7 @@ import {
   legendGradient,
 } from '../../correlation/heatmap';
 import type { HeatmapPalette } from '../../correlation/heatmap';
+import { yahooBadge, yahooCredit } from '../../sample/preview';
 
 type Loaded = CorrelationResult & {
   market: string;
@@ -41,17 +42,14 @@ type Loaded = CorrelationResult & {
 const subtitle = (result: Loaded) =>
   `Pearson correlation of ${result.basis === 'returns' ? 'daily returns' : 'closing prices'}, ${result.period} trading days (${result.dates[0]} – ${result.dates.at(-1)})`;
 const footer = (result: Loaded) =>
-  `Data: Yahoo Finance (unofficial) · Generated ${new Intl.DateTimeFormat(
-    'en-GB',
-    {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    },
-  ).format(result.generatedAt)} · For information only, not financial advice`;
+  `Data: ${yahooCredit} · Generated ${new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).format(result.generatedAt)} · For information only, not financial advice`;
 
 export function CorrelationPage({
   onBack,
@@ -238,7 +236,7 @@ export function CorrelationPage({
     >
       <div className="panel-heading">
         <div>
-          <span className="badge">YAHOO FINANCE · UNOFFICIAL</span>
+          <span className="badge">{yahooBadge}</span>
           <h2 id="correlation-title">Correlation heatmap</h2>
           <p className="small">
             How closely the largest stocks in an industry moved together. Data

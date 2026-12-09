@@ -78,12 +78,14 @@ try {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('http://127.0.0.1:4174/flipchart/');
-  // The hosted copy says it is a preview and that Yahoo pages need a local run.
+  // The hosted copy says it is a preview with generated sample prices, and
+  // that real prices need a local run.
   const preview = page.getByRole('note');
   await expect(preview).toContainText('This is just a preview.');
   await expect(preview).toContainText('Correlation, Sector rotation');
+  await expect(preview).toContainText('generated sample prices');
   await expect(
-    preview.getByRole('link', { name: 'run FlipChart locally' }),
+    preview.getByRole('link', { name: 'Run FlipChart locally' }),
   ).toHaveAttribute(
     'href',
     'https://github.com/sahil1115/flipchart#run-locally',
@@ -210,9 +212,40 @@ try {
         !url.includes('fixture-only'),
     ),
   );
+  // Static hosting has no relay: the Yahoo pages run on the preview's sample
+  // prices, answered in the browser, and say so. A fresh context, since the
+  // one above still reports itself offline on every load.
+  const online = await (await browser.newContext()).newPage();
+  online.on('pageerror', (error) => errors.push(error.message));
+  const relayRequests = [];
+  online.on('request', (request) => {
+    if (request.url().includes('/api/')) relayRequests.push(request.url());
+  });
+  await online.goto('http://127.0.0.1:4174/flipchart/#quant');
+  await online
+    .getByRole('group', { name: 'Sample stocks' })
+    .getByRole('button', { name: 'Apple', exact: true })
+    .click();
+  await expect(online.getByText(/^Loaded [\d,]+ daily bars/)).toBeVisible();
+  await expect(
+    online.getByRole('article', { name: 'AAPL against S&P 500 (SPY)' }),
+  ).toBeVisible();
+  await expect(
+    online.getByText('Apple Inc. (sample prices)').first(),
+  ).toBeVisible();
+  await online.goto('http://127.0.0.1:4174/flipchart/#correlation');
+  await expect(
+    online.getByText('SAMPLE DATA · GENERATED PRICES'),
+  ).toBeVisible();
+  await online.getByRole('button', { name: 'Load correlation' }).click();
+  await expect(online.getByTestId('heatmap-card')).toContainText(
+    'Data: Sample prices, not real market data (FlipChart preview)',
+  );
+  await expect(online.locator('.heatmap tbody tr')).toHaveCount(10);
+  assert.deepEqual(relayRequests, []);
   assert.deepEqual(errors, []);
   console.log(
-    'Subpath static host, offline reopen, authenticated/query bypass, controlled waiting update, and retained dataset/parameters: passed.',
+    'Subpath static host, offline reopen, authenticated/query bypass, controlled waiting update, retained dataset/parameters, and sample-price Yahoo pages: passed.',
   );
 } finally {
   await browser?.close();

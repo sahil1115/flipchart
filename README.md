@@ -1,10 +1,10 @@
 # FlipChart
 
-**Version: [v0.1.17](https://github.com/sahil1115/flipchart/releases/tag/v0.1.17)**
+**Version: [v0.1.18](https://github.com/sahil1115/flipchart/releases/tag/v0.1.18)**
 
 FlipChart is a stock-chart dashboard that runs in your browser. Explore prices, volume, and 15 technical indicators using demo data, your own CSV files, or a market-data API. It also includes a correlation heatmap and a performance comparison for US, Indian, UK, Hong Kong and Japanese stocks, and a sector-rotation chart for the US and India.
 
-**Try it online:** [sahil1115.github.io/flipchart](https://sahil1115.github.io/flipchart/) runs the demo data, CSV imports, and Twelve Data or Alpha Vantage with your own key. The pages that use Yahoo Finance (Correlation, Sector rotation, Performance, Monthly returns, Quant analysis, and Yahoo on the Chart tab) need the local relay, so run FlipChart locally for those.
+**Try it online:** [sahil1115.github.io/flipchart](https://sahil1115.github.io/flipchart/) is a preview where every page works. The pages that use Yahoo Finance (Correlation, Sector rotation, Performance, Monthly returns, Quant analysis, and Yahoo on the Chart tab) run there on generated sample prices, not real market data; the Monthly returns and Quant pages have one-click sample stocks. Demo data, CSV imports, and Twelve Data or Alpha Vantage with your own key work as usual. Run FlipChart locally for real Yahoo prices.
 
 ## Run locally
 
@@ -173,7 +173,7 @@ npm run preview
 
 Open [http://127.0.0.1:4179](http://127.0.0.1:4179). Deploy the complete `dist/` folder to static hosting over HTTPS. For hosting under a repository path, set `FLIPCHART_BASE` to that path (for example, `/flipchart/`) before building.
 
-Each push to `main` runs the unit tests, builds with the repository path, and deploys to [GitHub Pages](https://sahil1115.github.io/flipchart/) through `.github/workflows/pages.yml`. Pages is static hosting, so it has no Yahoo relay; that build sets `VITE_HOSTED_PREVIEW=true`, which shows a notice on every page saying the site is a preview and the Yahoo pages need a local run.
+Each push to `main` runs the unit tests, builds with the repository path, and deploys to [GitHub Pages](https://sahil1115.github.io/flipchart/) through `.github/workflows/pages.yml`. Pages is static hosting, so it has no Yahoo relay; that build sets `VITE_HOSTED_PREVIEW=true`. In that build the relay's requests are answered in the browser by `src/sample/relay.ts` with generated prices from a small factor model (market, sector and stock moves, so correlations, sector rotation and fat tails look realistic), and every page that credits its data says the prices are samples. A notice on every page says the site is a preview and real prices need a local run. Regular builds never include the sample relay.
 
 The production app supports offline reopening of demo and imported data after an initial online visit. Provider requests require internet access, and live provider data is kept only for the current session. Installation is optional and depends on browser support.
 

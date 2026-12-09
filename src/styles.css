@@ -3637,6 +3637,7 @@ html[data-theme='glass-light'][data-reduced-effects='true']
   grid-column: span 2;
 }
 .stock-picker .stock-picker-status,
+.stock-picker .stock-picker-samples,
 .stock-picker .stock-picker-results {
   grid-column: 1 / -1;
   margin: 0;

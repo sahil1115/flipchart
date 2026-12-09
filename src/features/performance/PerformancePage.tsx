@@ -35,6 +35,7 @@ import type {
   PerformanceResult,
 } from '../../performance/performance';
 import { PerformanceChart } from './PerformanceChart';
+import { yahooBadge, yahooCredit } from '../../sample/preview';
 
 interface Loaded {
   market: string;
@@ -46,17 +47,14 @@ interface Loaded {
   generatedAt: Date;
 }
 const footer = (loaded: Loaded) =>
-  `Data: Yahoo Finance (unofficial) · Generated ${new Intl.DateTimeFormat(
-    'en-GB',
-    {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    },
-  ).format(
+  `Data: ${yahooCredit} · Generated ${new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).format(
     loaded.generatedAt,
   )} · Past performance does not predict future results`;
 
@@ -296,7 +294,7 @@ export function PerformancePage({
     >
       <div className="panel-heading">
         <div>
-          <span className="badge">YAHOO FINANCE · UNOFFICIAL</span>
+          <span className="badge">{yahooBadge}</span>
           <h2 id="performance-title">Performance comparison</h2>
           <p className="small">
             How several stocks did from the same starting point, next to their

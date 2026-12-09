@@ -6,10 +6,14 @@ import { ProviderError } from '../providers/types';
 import type { HistoryRequest } from '../providers/types';
 import {
   YahooFinanceProvider,
+  yahooListing,
   yahooMarketIds,
   yahooMarkets,
 } from '../providers/yahoo-finance';
 import type { YahooMarket } from '../providers/yahoo-finance';
+import { sampleNameNote, samplePicks } from '../sample/catalog';
+import type { SampleStock } from '../sample/catalog';
+import { hostedPreview } from '../sample/preview';
 
 type Country = YahooMarket;
 const spans = [3, 5, 10, 15] as const;
@@ -96,7 +100,9 @@ export function StockPicker({
     if (selected || query.trim().length < 2) return;
     const current = ++generation.current;
     const timer = setTimeout(() => {
-      setStatus('Searching Yahoo Finance…');
+      setStatus(
+        hostedPreview ? 'Searching sample stocks…' : 'Searching Yahoo Finance…',
+      );
       void session
         .search(query, { market: country })
         .then((matches) => {
@@ -127,15 +133,15 @@ export function StockPicker({
     };
   }, [query, country, selected, session, loadLabel]);
 
-  async function load() {
-    if (!selected) return;
+  async function load(listing = selected) {
+    if (!listing) return;
     const token = ++operation.current;
     session.cancelSearch();
     setBusy(true);
     setError('');
     setStatus('Loading daily history…');
     try {
-      const dataset = await session.load(request(selected, years, session));
+      const dataset = await session.load(request(listing, years, session));
       if (token !== operation.current) return;
       onDataset(dataset);
       const skipped = dataset.metadata.skippedSessions ?? 0;
@@ -157,6 +163,24 @@ export function StockPicker({
     } finally {
       if (token === operation.current) setBusy(false);
     }
+  }
+
+  /** The preview's one-click start: choose a sample stock and load it. */
+  function loadSample(stock: SampleStock) {
+    operation.current++;
+    session.cancel();
+    const place = yahooMarkets[stock.market].exchanges[stock.exchange]!;
+    const listing: Listing = {
+      ...yahooListing(stock.ticker, stock.market),
+      name: `${stock.name}${sampleNameNote}`,
+      exchange: place.exchange,
+      mic: place.mic,
+    };
+    setCountry(stock.market);
+    setQuery(stock.name);
+    setResults([listing]);
+    setSelected(listing);
+    void load(listing);
   }
 
   const copyable =
@@ -231,6 +255,26 @@ export function StockPicker({
           ))}
         </select>
       </label>
+      {hostedPreview && (
+        <div
+          className="saved-chips stock-picker-samples"
+          role="group"
+          aria-label="Sample stocks"
+        >
+          <span className="small">Try a sample stock:</span>
+          {samplePicks.map(({ label, stock }) => (
+            <button
+              key={stock.ticker}
+              type="button"
+              className="chip"
+              disabled={busy}
+              onClick={() => loadSample(stock)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {status && (
         <p className="small stock-picker-status" role="status">
           {status}

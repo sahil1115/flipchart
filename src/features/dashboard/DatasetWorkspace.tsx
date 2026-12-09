@@ -23,6 +23,7 @@ import { exportDataset, downloadText } from '../../import-export/export';
 import type { ExportWindow } from '../../import-export/export';
 import { dailySummary } from '../../indicators/summary';
 import { formatValue, paneLabels } from './readout';
+import { hostedPreview, yahooName } from '../../sample/preview';
 
 const plotGroups = {
   'Price & Trend': ['adx'],
@@ -188,7 +189,7 @@ export function DatasetWorkspace({
   const metadata = dataset.metadata;
   const providerName =
     metadata.provider === 'yahoo-finance'
-      ? 'Yahoo Finance'
+      ? yahooName
       : metadata.provider === 'alpha-vantage'
         ? 'Alpha Vantage'
         : 'Twelve Data';
@@ -757,7 +758,7 @@ export function DatasetWorkspace({
           {demo
             ? 'Generated prices for an imaginary listing. Weekday cadence; no actual exchange calendar or market feed.'
             : live
-              ? `${metadata.source}. ${metadata.provider === 'yahoo-finance' ? 'Yahoo availability and corporate-action adjustments are unverified.' : 'Account/market access and available history vary.'} Native exchange dates are preserved; current-period bars are provisional. Adjustment: ${metadata.adjustment}.`
+              ? `${metadata.source}. ${metadata.provider !== 'yahoo-finance' ? 'Account/market access and available history vary.' : hostedPreview ? 'Run FlipChart locally to load real Yahoo Finance history.' : 'Yahoo availability and corporate-action adjustments are unverified.'} Native exchange dates are preserved; current-period bars are provisional. Adjustment: ${metadata.adjustment}.`
               : 'User-owned CSV; prices and metadata supplied by you, with no live market verification.'}{' '}
           Coverage {metadata.coverage?.from} – {metadata.coverage?.to}.{' '}
           {metadata.importConventions?.timezoneInterpretation}

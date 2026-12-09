@@ -27,22 +27,20 @@ import { findMarket } from '../../correlation/markets';
 import { findUniverse, rotationUniverses } from '../../rotation/universes';
 import type { RotationUniverseId } from '../../rotation/universes';
 import { RotationChart } from './RotationChart';
+import { yahooBadge, yahooCredit } from '../../sample/preview';
 
 type Loaded = RotationResult & { generatedAt: Date };
 const subtitle = (result: RotationResult) =>
   `Weekly relative strength against ${result.benchmark}; tails show the last ${tailPoints - 1} weeks, latest full week to ${result.asOf}`;
 const footer = (result: Loaded) =>
-  `Data: Yahoo Finance (unofficial) · Generated ${new Intl.DateTimeFormat(
-    'en-GB',
-    {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    },
-  ).format(result.generatedAt)} · For information only, not financial advice`;
+  `Data: ${yahooCredit} · Generated ${new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).format(result.generatedAt)} · For information only, not financial advice`;
 
 export function RotationPage({ onBack }: { onBack: () => void }) {
   const [universeId, setUniverseId] = useState<RotationUniverseId>('us');
@@ -209,7 +207,7 @@ export function RotationPage({ onBack }: { onBack: () => void }) {
     >
       <div className="panel-heading">
         <div>
-          <span className="badge">YAHOO FINANCE · UNOFFICIAL</span>
+          <span className="badge">{yahooBadge}</span>
           <h2 id="rotation-title">Sector rotation</h2>
           <p className="small">
             Which sectors are beating the market, and is that getting stronger

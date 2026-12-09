@@ -19,6 +19,7 @@ import {
   SeasonalityError,
 } from '../../seasonality/seasonality';
 import type { SeasonalityResult } from '../../seasonality/seasonality';
+import { hostedPreview, yahooCredit } from '../../sample/preview';
 
 const safeToday = (timezone: string | null) => {
   try {
@@ -52,7 +53,9 @@ const sourceNameOf = (dataset: Dataset) =>
     ? 'Synthetic demo data'
     : dataset.metadata.mode === 'live'
       ? dataset.metadata.provider === 'yahoo-finance'
-        ? 'Yahoo Finance'
+        ? hostedPreview
+          ? yahooCredit
+          : 'Yahoo Finance'
         : dataset.metadata.provider === 'alpha-vantage'
           ? 'Alpha Vantage'
           : 'Twelve Data'

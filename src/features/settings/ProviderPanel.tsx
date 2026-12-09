@@ -13,6 +13,7 @@ import { readWatchlist, writeWatchlist } from '../../storage/watchlist';
 import type { WatchEntry } from '../../storage/watchlist';
 import { writeCredential } from '../../storage/provider-credential';
 import type { SavedCredential } from '../../storage/provider-credential';
+import { hostedPreview } from '../../sample/preview';
 
 const providerOptions = [
   { id: 'twelve-data', label: 'Twelve Data' },
@@ -405,7 +406,9 @@ export function ProviderPanel({
             </div>
             <p className="small step-note">
               {yahoo
-                ? 'Stocks from India, the US, the UK, Hong Kong and Japan · no API key · unofficial Yahoo Finance history for personal use.'
+                ? hostedPreview
+                  ? 'Stocks from India, the US, the UK, Hong Kong and Japan · no API key · in this preview, generated sample prices rather than real Yahoo Finance history.'
+                  : 'Stocks from India, the US, the UK, Hong Kong and Japan · no API key · unofficial Yahoo Finance history for personal use.'
                 : `Your own ${providerName} account and its data rights. Switching clears this session.`}
             </p>
           </section>
@@ -843,9 +846,13 @@ export function ProviderPanel({
                   in pence (GBX) unless Yahoo quotes the line in pounds or
                   dollars. Yahoo requests use the local app connection included
                   in npm run dev and npm run preview. Static hosting alone does
-                  not include this connection. A search result is not proof of
-                  available Yahoo history; Load history checks it. Index symbols
-                  such as ^GSPC are not supported.
+                  not include this connection
+                  {hostedPreview
+                    ? ', so this preview answers searches and history with generated sample prices instead'
+                    : ''}
+                  . A search result is not proof of available Yahoo history;
+                  Load history checks it. Index symbols such as ^GSPC are not
+                  supported.
                 </p>
               ) : (
                 <>
