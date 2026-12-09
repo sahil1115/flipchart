@@ -221,11 +221,31 @@ try {
   online.on('request', (request) => {
     if (request.url().includes('/api/')) relayRequests.push(request.url());
   });
-  await online.goto('http://127.0.0.1:4174/flipchart/#quant');
-  await online
-    .getByRole('group', { name: 'Sample stocks' })
-    .getByRole('button', { name: 'Apple', exact: true })
-    .click();
+  // Each home-page card opens its page with the default example already
+  // loaded, so nothing waits on an empty form.
+  await online.goto('http://127.0.0.1:4174/flipchart/');
+  const card = async (question) => {
+    await online.getByRole('link', { name: 'Chart', exact: true }).click();
+    await online.getByRole('link', { name: question }).click();
+  };
+  await card('Which stocks move together?');
+  await expect(online).toHaveURL(/#correlation$/);
+  await expect(
+    online.getByText('SAMPLE DATA · GENERATED PRICES'),
+  ).toBeVisible();
+  await expect(online.getByTestId('heatmap-card')).toContainText(
+    'Data: Sample prices, not real market data (FlipChart preview)',
+  );
+  await expect(online.locator('.heatmap tbody tr')).toHaveCount(10);
+  await card('Which sectors are leading?');
+  await expect(online.locator('.rotation-chart')).toBeVisible();
+  await card('Who gained the most?');
+  await expect(online.locator('.performance-chart-host')).toBeVisible();
+  await card('Which months tend to be strong?');
+  await expect(
+    online.getByText('AAPL · Monthly returns').first(),
+  ).toBeVisible();
+  await card('How risky is it?');
   await expect(online.getByText(/^Loaded [\d,]+ daily bars/)).toBeVisible();
   await expect(
     online.getByRole('article', { name: 'AAPL against S&P 500 (SPY)' }),
@@ -233,19 +253,18 @@ try {
   await expect(
     online.getByText('Apple Inc. (sample prices)').first(),
   ).toBeVisible();
-  await online.goto('http://127.0.0.1:4174/flipchart/#correlation');
+  // A sample stock from another market replaces the example.
+  await online
+    .getByRole('group', { name: 'Sample stocks' })
+    .getByRole('button', { name: 'Reliance', exact: true })
+    .click();
   await expect(
-    online.getByText('SAMPLE DATA · GENERATED PRICES'),
+    online.getByRole('article', { name: /^RELIANCE\.NS against/ }),
   ).toBeVisible();
-  await online.getByRole('button', { name: 'Load correlation' }).click();
-  await expect(online.getByTestId('heatmap-card')).toContainText(
-    'Data: Sample prices, not real market data (FlipChart preview)',
-  );
-  await expect(online.locator('.heatmap tbody tr')).toHaveCount(10);
   assert.deepEqual(relayRequests, []);
   assert.deepEqual(errors, []);
   console.log(
-    'Subpath static host, offline reopen, authenticated/query bypass, controlled waiting update, retained dataset/parameters, and sample-price Yahoo pages: passed.',
+    'Subpath static host, offline reopen, authenticated/query bypass, controlled waiting update, retained dataset/parameters, and the home gallery sample-price Yahoo pages: passed.',
   );
 } finally {
   await browser?.close();

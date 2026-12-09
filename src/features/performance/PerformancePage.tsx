@@ -35,7 +35,12 @@ import type {
   PerformanceResult,
 } from '../../performance/performance';
 import { PerformanceChart } from './PerformanceChart';
-import { yahooBadge, yahooCredit } from '../../sample/preview';
+import {
+  loadNote,
+  usePreviewStart,
+  yahooBadge,
+  yahooCredit,
+} from '../../sample/preview';
 
 interface Loaded {
   market: string;
@@ -199,6 +204,8 @@ export function PerformancePage({
       }
     }
   }
+  // The preview opens on its default example rather than an empty form.
+  usePreviewStart(() => void load());
 
   function cancel() {
     controller.current?.abort();
@@ -298,8 +305,7 @@ export function PerformancePage({
           <h2 id="performance-title">Performance comparison</h2>
           <p className="small">
             How several stocks did from the same starting point, next to their
-            index. Data is fetched only when you choose Load and is kept for
-            this session.
+            index. {loadNote}
           </p>
         </div>
         <button onClick={onBack}>Back to chart</button>

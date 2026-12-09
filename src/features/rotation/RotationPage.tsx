@@ -27,7 +27,12 @@ import { findMarket } from '../../correlation/markets';
 import { findUniverse, rotationUniverses } from '../../rotation/universes';
 import type { RotationUniverseId } from '../../rotation/universes';
 import { RotationChart } from './RotationChart';
-import { yahooBadge, yahooCredit } from '../../sample/preview';
+import {
+  loadNote,
+  usePreviewStart,
+  yahooBadge,
+  yahooCredit,
+} from '../../sample/preview';
 
 type Loaded = RotationResult & { generatedAt: Date };
 const subtitle = (result: RotationResult) =>
@@ -111,6 +116,8 @@ export function RotationPage({ onBack }: { onBack: () => void }) {
       }
     }
   }
+  // The preview opens on its default example rather than an empty form.
+  usePreviewStart(() => void load());
 
   function cancel() {
     controller.current?.abort();
@@ -211,8 +218,7 @@ export function RotationPage({ onBack }: { onBack: () => void }) {
           <h2 id="rotation-title">Sector rotation</h2>
           <p className="small">
             Which sectors are beating the market, and is that getting stronger
-            or weaker? Data is fetched only when you choose Load and is kept for
-            this session.
+            or weaker? {loadNote}
           </p>
         </div>
         <button onClick={onBack}>Back to chart</button>

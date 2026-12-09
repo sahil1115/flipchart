@@ -13,7 +13,7 @@ import {
 import type { YahooMarket } from '../providers/yahoo-finance';
 import { sampleNameNote, samplePicks } from '../sample/catalog';
 import type { SampleStock } from '../sample/catalog';
-import { hostedPreview } from '../sample/preview';
+import { hostedPreview, usePreviewStart } from '../sample/preview';
 
 type Country = YahooMarket;
 const spans = [3, 5, 10, 15] as const;
@@ -182,6 +182,10 @@ export function StockPicker({
     setSelected(listing);
     void load(listing);
   }
+  // The preview opens on its first sample stock rather than an empty page.
+  usePreviewStart(() => {
+    if (!loaded) loadSample(samplePicks[0]!.stock);
+  });
 
   const copyable =
     chartDataset &&

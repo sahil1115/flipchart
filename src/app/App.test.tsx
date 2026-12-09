@@ -6,6 +6,7 @@ import {
   screen,
   cleanup,
   act,
+  within,
 } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -157,4 +158,48 @@ it('restores the selected import but a slow restore cannot overwrite a new user 
   expect(
     screen.getByRole('region', { name: 'Dataset summary' }),
   ).toHaveTextContent('FLIP');
+});
+it('opens each analysis page from the home gallery without fetching', () => {
+  const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  const fetcher = vi.spyOn(globalThis, 'fetch');
+  try {
+    render(<App repository={repository()} />);
+    const gallery = screen.getByRole('region', {
+      name: 'Five more ways to read a market',
+    });
+    expect(
+      within(gallery)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual([
+      '#correlation',
+      '#rotation',
+      '#performance',
+      '#monthly',
+      '#quant',
+    ]);
+    fireEvent.click(
+      screen.getByRole('link', { name: 'Which stocks move together?' }),
+    );
+    expect(location.hash).toBe('#correlation');
+    expect(
+      screen.getByRole('heading', { name: 'Correlation heatmap' }),
+    ).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Correlation' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    // The card is hidden now, so focus and scroll move to the page's top.
+    expect(document.getElementById('workspace')).toHaveFocus();
+    expect(scroll).toHaveBeenCalledWith({ top: 0 });
+    // Only the hosted preview loads an example by itself.
+    expect(
+      screen.getByText(/Data is fetched only when you choose Load/),
+    ).toBeVisible();
+    expect(fetcher).not.toHaveBeenCalled();
+  } finally {
+    scroll.mockRestore();
+    fetcher.mockRestore();
+    history.replaceState(null, '', location.pathname);
+  }
 });

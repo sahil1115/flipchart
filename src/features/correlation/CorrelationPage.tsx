@@ -32,7 +32,12 @@ import {
   legendGradient,
 } from '../../correlation/heatmap';
 import type { HeatmapPalette } from '../../correlation/heatmap';
-import { yahooBadge, yahooCredit } from '../../sample/preview';
+import {
+  loadNote,
+  usePreviewStart,
+  yahooBadge,
+  yahooCredit,
+} from '../../sample/preview';
 
 type Loaded = CorrelationResult & {
   market: string;
@@ -153,6 +158,8 @@ export function CorrelationPage({
       }
     }
   }
+  // The preview opens on its default example rather than an empty form.
+  usePreviewStart(() => void load());
 
   function cancel() {
     controller.current?.abort();
@@ -239,8 +246,8 @@ export function CorrelationPage({
           <span className="badge">{yahooBadge}</span>
           <h2 id="correlation-title">Correlation heatmap</h2>
           <p className="small">
-            How closely the largest stocks in an industry moved together. Data
-            is fetched only when you choose Load and is kept for this session.
+            How closely the largest stocks in an industry moved together.{' '}
+            {loadNote}
           </p>
         </div>
         <button onClick={onBack}>Back to chart</button>

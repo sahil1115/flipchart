@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 /**
  * True in the GitHub Pages build. That copy is static, so it has no Yahoo
  * relay: the relay's requests are answered in the browser with generated
@@ -24,3 +26,24 @@ export const relayFetch: typeof fetch = hostedPreview
   ? async (input, init) =>
       (await import('./relay')).sampleRelayFetch(input, init)
   : (input, init) => fetch(input, init);
+
+/** How the Yahoo pages say when they fetch data. */
+export const loadNote = hostedPreview
+  ? 'This preview opens with the default choices already loaded from sample prices.'
+  : 'Data is fetched only when you choose Load and is kept for this session.';
+
+/**
+ * Runs `start` once, just after a page opens, in the preview only. Sample
+ * prices need no network, so a page can open on its default example instead
+ * of an empty form; the regular build still waits for Load, and so does an
+ * offline preview, so a page never opens on an error nobody asked for.
+ * `start` is the first render's, so it sees the page's default choices.
+ */
+export function usePreviewStart(start: () => void) {
+  const [first] = useState(() => start);
+  useEffect(() => {
+    if (!hostedPreview || !navigator.onLine) return;
+    const timer = setTimeout(first, 0);
+    return () => clearTimeout(timer);
+  }, [first]);
+}

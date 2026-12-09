@@ -543,7 +543,8 @@ export function App({
                   : 'Start with a clearer view.'}
               </h1>
               <p className="intro">
-                Explore price and volume. Follow the numbers at your own pace.
+                Chart a stock, then see what moves with it, which sectors lead
+                and how risky it is, all worked out in your browser.
               </p>
             </div>
             <span className="phase-badge">
@@ -636,6 +637,17 @@ export function App({
                 onDemo={() => void tryDemo()}
                 onImport={openImport}
                 onProvider={openProvider}
+                onOpen={(next) => {
+                  showPage(next);
+                  // The card used is hidden now, so the page starts at its
+                  // top and focus moves to it.
+                  window.scrollTo({ top: 0 });
+                  document
+                    .getElementById('workspace')
+                    ?.focus({ preventScroll: true });
+                }}
+                palette={preference.heatmapPalette}
+                dark={theme.colorScheme === 'dark'}
               />
             )}
             {state.status === 'loading' && (
