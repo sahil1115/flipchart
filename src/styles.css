@@ -4913,3 +4913,324 @@ html #settings-menu {
     padding: 14px;
   }
 }
+
+/* Quick chart: one search for every market, on the home page and in the header. */
+.welcome-panel {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+}
+.welcome-copy p {
+  max-width: 520px;
+}
+.welcome-copy .symbol-search + .small {
+  margin-top: 14px;
+}
+.entry-grid {
+  gap: 18px;
+}
+.entry-item {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.entry-action {
+  flex-basis: auto;
+  flex-shrink: 0;
+  margin-left: 0;
+}
+.entry-action button {
+  white-space: nowrap;
+}
+.symbol-search {
+  position: relative;
+}
+.symbol-search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-opaque);
+  color: var(--text);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.symbol-search-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.symbol-search-icon {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.symbol-search-field > .symbol-search-icon {
+  margin-left: 14px;
+  color: var(--muted-text);
+}
+.symbol-search-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+}
+/* Beats the clay themes' inset field: the pill around it is the field. */
+html .symbol-search .symbol-search-field input[role='combobox'] {
+  box-shadow: none;
+  background: transparent;
+}
+.symbol-search-field input::placeholder {
+  color: var(--muted-text);
+  opacity: 1;
+}
+.symbol-search.hero {
+  margin-top: 20px;
+}
+.symbol-search.hero .symbol-search-field {
+  min-height: 58px;
+  padding: 5px;
+  border-width: 1.5px;
+  box-shadow: var(--shadow);
+}
+.symbol-search.hero .symbol-search-field:focus-within {
+  box-shadow:
+    0 0 0 4px var(--accent-soft),
+    var(--shadow);
+}
+.symbol-search.hero input {
+  font-size: calc(16px * var(--text-scale, 1));
+}
+html .symbol-search-field button.symbol-search-go {
+  flex-shrink: 0;
+  min-height: 46px;
+  margin: 0;
+  padding: 0 22px;
+  border-radius: 999px;
+}
+.symbol-search-go:disabled {
+  opacity: 0.55;
+}
+.symbol-search-menu {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: min(380px, 60vh);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-opaque);
+  box-shadow: var(--shadow);
+}
+.symbol-search.hero .symbol-search-menu {
+  top: 64px;
+}
+.symbol-search-menu[hidden] {
+  display: none;
+}
+.symbol-search-status {
+  margin: 0;
+  padding: 6px 10px;
+}
+.symbol-search-status:empty {
+  display: none;
+}
+.symbol-search-status.is-error {
+  color: var(--negative);
+}
+.symbol-search-menu ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.symbol-search-menu ul:empty {
+  display: none;
+}
+.symbol-search-menu li {
+  display: grid;
+  grid-template-columns: minmax(84px, auto) minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.symbol-search-menu li[aria-selected='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+@media (forced-colors: active) {
+  .symbol-search-menu li[aria-selected='true'] {
+    outline: 2px solid Highlight;
+  }
+}
+.symbol-ticker {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.symbol-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-text);
+}
+.symbol-place {
+  color: var(--muted-text);
+  font-size: calc(11px * var(--text-scale, 1));
+  white-space: nowrap;
+}
+.symbol-search-picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+.symbol-search-picks .small {
+  margin: 0 4px 0 0;
+}
+html .symbol-search-picks button.chip {
+  min-height: 30px;
+  gap: 6px;
+}
+.symbol-search-picks .chip span {
+  color: var(--muted-text);
+  font-size: calc(10.5px * var(--text-scale, 1));
+  font-weight: 500;
+}
+.symbol-search.header .symbol-search-field {
+  width: 230px;
+  height: 38px;
+}
+.symbol-search.header .symbol-search-field > .symbol-search-icon {
+  width: 16px;
+  height: 16px;
+  margin-left: 12px;
+}
+.symbol-search.header input {
+  font-size: calc(13px * var(--text-scale, 1));
+}
+.symbol-search-key {
+  margin-right: 10px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font: inherit;
+  font-size: calc(11px * var(--text-scale, 1));
+  color: var(--muted-text);
+}
+.symbol-search.header .symbol-search-menu {
+  left: auto;
+  width: min(440px, calc(100vw - 24px));
+}
+.app-header .header-actions .symbol-search-toggle {
+  display: none;
+}
+.app-header .header-actions .symbol-search-toggle svg {
+  width: 17px;
+  height: 17px;
+}
+/* Where the header has no room for the field, a button opens it over the header. */
+@media (min-width: 1161px) and (max-width: 1360px), (max-width: 760px) {
+  .app-header .symbol-search.header {
+    position: static;
+  }
+  .app-header .header-actions .symbol-search-toggle {
+    display: inline-grid;
+  }
+  .symbol-search.header .symbol-search-field {
+    display: none;
+  }
+  .symbol-search.header.is-expanded .symbol-search-field {
+    position: absolute;
+    z-index: 61;
+    top: 8px;
+    left: var(--shell-pad);
+    right: var(--shell-pad);
+    display: flex;
+    width: auto;
+    height: 46px;
+    box-shadow: var(--shadow);
+  }
+  .symbol-search.header .symbol-search-menu {
+    top: 60px;
+    left: var(--shell-pad);
+    right: var(--shell-pad);
+    width: auto;
+  }
+}
+@media (max-width: 1180px) {
+  .welcome-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .entry-grid {
+    padding: 22px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .entry-item {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .entry-action {
+    flex-basis: calc(100% - 56px);
+    margin-left: 56px;
+  }
+}
+@media (max-width: 760px) {
+  .entry-grid {
+    grid-template-columns: 1fr;
+  }
+  .entry-item {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .entry-action {
+    flex-basis: auto;
+    margin-left: 0;
+  }
+}
+/* Phones show the logo alone, leaving room for search, data and settings. */
+@media (max-width: 480px) {
+  .app-shell:not(.has-dataset) .brand > span:not(.brand-mark) {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .symbol-search.hero .symbol-search-field {
+    min-height: 52px;
+  }
+  html .symbol-search-field button.symbol-search-go {
+    min-height: 40px;
+    padding: 0 16px;
+  }
+  .symbol-search.hero .symbol-search-menu {
+    top: 58px;
+  }
+  .symbol-search-menu li {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  }
+  .symbol-search-menu .symbol-place {
+    grid-column: 1 / -1;
+    margin-top: -6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .symbol-search-field {
+    transition: none;
+  }
+}

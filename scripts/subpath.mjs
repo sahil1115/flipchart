@@ -261,10 +261,33 @@ try {
   await expect(
     online.getByRole('article', { name: /^RELIANCE\.NS against/ }),
   ).toBeVisible();
+  // The header's quick search charts a sample stock from any page.
+  await online.getByRole('button', { name: 'Search stocks' }).click();
+  const quick = online.getByRole('combobox', {
+    name: 'Quick chart: search stocks',
+  });
+  await quick.pressSequentially('toyota');
+  await expect(
+    online
+      .getByRole('listbox', { name: 'Matching stocks' })
+      .getByRole('option')
+      .first(),
+  ).toContainText('Toyota Motor Corporation (sample prices)');
+  await quick.press('Enter');
+  await expect(online).not.toHaveURL(/#quant$/);
+  await expect(
+    online.getByRole('region', { name: 'Dataset summary' }),
+  ).toContainText('7203.T');
+  // So do the home page's popular stocks.
+  await online.getByRole('link', { name: 'FlipChart home' }).click();
+  await online.getByRole('button', { name: 'Chart Apple (AAPL)' }).click();
+  await expect(
+    online.getByRole('region', { name: 'Dataset summary' }),
+  ).toContainText('Apple Inc. (sample prices)');
   assert.deepEqual(relayRequests, []);
   assert.deepEqual(errors, []);
   console.log(
-    'Subpath static host, offline reopen, authenticated/query bypass, controlled waiting update, retained dataset/parameters, and the home gallery sample-price Yahoo pages: passed.',
+    'Subpath static host, offline reopen, authenticated/query bypass, controlled waiting update, retained dataset/parameters, the home gallery sample-price Yahoo pages and the quick search: passed.',
   );
 } finally {
   await browser?.close();

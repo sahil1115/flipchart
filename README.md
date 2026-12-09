@@ -1,10 +1,10 @@
 # FlipChart
 
-**Version: [v0.1.19](https://github.com/sahil1115/flipchart/releases/tag/v0.1.19)**
+**Version: [v0.1.20](https://github.com/sahil1115/flipchart/releases/tag/v0.1.20)**
 
-FlipChart is a stock-chart dashboard that runs in your browser. Explore prices, volume, and 15 technical indicators using demo data, your own CSV files, or a market-data API. It also includes a correlation heatmap and a performance comparison for US, Indian, UK, Hong Kong and Japanese stocks, and a sector-rotation chart for the US and India.
+FlipChart is a stock-chart dashboard that runs in your browser. Type a company or ticker to chart any US, Indian, UK, Hong Kong or Japanese stock, then explore prices, volume, and 15 technical indicators. Demo data, your own CSV files and market-data APIs work too. It also includes a correlation heatmap and a performance comparison for US, Indian, UK, Hong Kong and Japanese stocks, and a sector-rotation chart for the US and India.
 
-**Try it online:** [sahil1115.github.io/flipchart](https://sahil1115.github.io/flipchart/) is a preview where every page works. The pages that use Yahoo Finance (Correlation, Sector rotation, Performance, Monthly returns, Quant analysis, and Yahoo on the Chart tab) run there on generated sample prices, not real market data. The home page shows a card for each of those pages with the question it answers, and each page opens with a worked example already loaded; the Monthly returns and Quant pages also have one-click sample stocks. Demo data, CSV imports, and Twelve Data or Alpha Vantage with your own key work as usual. Run FlipChart locally for real Yahoo prices.
+**Try it online:** [sahil1115.github.io/flipchart](https://sahil1115.github.io/flipchart/) is a preview where every page works. The pages that use Yahoo Finance (Correlation, Sector rotation, Performance, Monthly returns, Quant analysis, and Yahoo on the Chart tab) run there on generated sample prices, not real market data. The quick search charts sample prices there too. The home page shows a card for each of those pages with the question it answers, and each page opens with a worked example already loaded; the Monthly returns and Quant pages also have one-click sample stocks. Demo data, CSV imports, and Twelve Data or Alpha Vantage with your own key work as usual. Run FlipChart locally for real Yahoo prices.
 
 ## Run locally
 
@@ -22,6 +22,10 @@ Open [http://127.0.0.1:4179](http://127.0.0.1:4179).
 No backend, database server, or API key is needed for demo data or CSV imports.
 
 ## Use the dashboard
+
+- Type a company or ticker into **Chart any stock** on the home page, or into the search at the top of every page (press `/` to jump to it), and choose a match. The Chart page opens with a year of daily Yahoo Finance prices, plus the extra history the indicators need. One search covers the US, India, the UK, Hong Kong and Japan, and the home page has one-click popular stocks. No key or provider setup is needed; see [Connect market data](#connect-market-data) for how Yahoo is reached.
+
+![The FlipChart home page: a search for HSBC lists its New York, Hong Kong and London listings, beside Try Demo, Import CSV and Connect Provider](assets/screenshots/quick-chart.png)
 
 - Choose **Try Demo** to explore the charts immediately.
 - Choose **Import CSV** to load daily price data from a file.
@@ -146,7 +150,7 @@ Screenshots use the built-in synthetic demo data.
 3. Enter the key and select **Use key**.
 4. Optionally test the connection, then search for a listing and load its history.
 
-For **Yahoo Finance**, choose it in **Data source**, pick a country, then search by company name or ticker:
+For **Yahoo Finance**, the quickest way is the stock search on the home page or at the top of any page: pick a match and its chart loads, switching **Data source** to Yahoo. To choose the history length yourself, choose Yahoo in **Data source**, pick a country, then search by company name or ticker:
 
 | Country                       | Search for                     | Yahoo symbol | Prices in                                     |
 | ----------------------------- | ------------------------------ | ------------ | --------------------------------------------- |

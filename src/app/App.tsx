@@ -9,13 +9,14 @@ import {
 import { PwaControls } from '../pwa/PwaControls';
 import { GlassPanel } from '../components/GlassPanel';
 import { SettingsMenu } from '../components/SettingsMenu';
+import { SymbolSearch } from '../components/SymbolSearch';
 import { TypographyContext } from '../themes/TypographyContext';
 import {
   applyTypography,
   defaultTypography,
   readTypographyPreference,
 } from '../storage/typography-preference';
-import type { Dataset } from '../data/types';
+import type { Dataset, Listing } from '../data/types';
 import { loadDemo } from '../demo/load';
 import { useWorkspace } from '../state/workspace';
 import {
@@ -47,13 +48,16 @@ import { AlphaVantageProvider } from '../providers/alpha-vantage';
 import { TwelveDataProvider } from '../providers/twelve-data';
 import { YahooFinanceProvider } from '../providers/yahoo-finance';
 import type { ConnectedProvider } from '../providers/twelve-data';
-import { LiveSession } from '../providers/live-session';
+import { historyRequest, LiveSession } from '../providers/live-session';
+import { ProviderError } from '../providers/types';
 import { useDashboard } from '../state/dashboard';
 import { readCredential } from '../storage/provider-credential';
 import { hostedPreview, yahooName } from '../sample/preview';
 
 type LoadState =
-  | { status: 'initial' | 'loading' | 'error' }
+  | { status: 'initial' | 'error' }
+  /** `symbol` is the stock a quick search is loading; none for the demo. */
+  | { status: 'loading'; symbol?: string }
   | { status: 'ready'; dataset: Dataset };
 const pages = [
   'correlation',
@@ -87,6 +91,21 @@ export function App({
     };
   });
   const live = connection.session;
+  /** Quick search always looks on Yahoo, whichever provider is connected. */
+  const [finder] = useState(
+    () =>
+      new LiveSession(
+        provider?.id === 'yahoo-finance'
+          ? provider
+          : new YahooFinanceProvider(),
+      ),
+  );
+  const findStocks = useCallback(
+    (query: string) => finder.search(query, { market: 'all' }),
+    [finder],
+  );
+  const cancelFind = useCallback(() => finder.cancelSearch(), [finder]);
+  useEffect(() => () => finder.cancel(), [finder]);
   const [providerOpen, setProviderOpen] = useState(false);
   const [warmupBars, setWarmupBars] = useState(500);
   const [nativeWarmupBars, setNativeWarmupBars] = useState(500);
@@ -313,6 +332,64 @@ export function App({
       session: new LiveSession(selectedProvider, saved.credential),
     });
   }
+  /**
+   * Charts a stock from the quick search in one step: a year of daily Yahoo
+   * history plus the indicators' warm-up, on the Chart page. Another
+   * provider's connection is swapped for Yahoo, as choosing Yahoo in the
+   * data-source drawer would. A failure keeps the chart that was showing.
+   */
+  async function chartStock(listing: Listing) {
+    const previous = state;
+    let session = live;
+    const switched = live.provider.id !== 'yahoo-finance';
+    if (switched) {
+      live.disconnect();
+      const yahoo =
+        provider?.id === 'yahoo-finance'
+          ? provider
+          : new YahooFinanceProvider();
+      session = new LiveSession(yahoo);
+      setConnection({ saved: readCredential(yahoo.id), session });
+    } else live.cancel();
+    const token = ++generation.current;
+    setProviderOpen(false);
+    setImportOpen(false);
+    setNotice('');
+    setWorking(false);
+    showPage('workspace');
+    setState({ status: 'loading', symbol: listing.symbol });
+    window.scrollTo({ top: 0 });
+    try {
+      const dataset = await session.load({
+        ...historyRequest(
+          listing,
+          '1Y',
+          'raw',
+          session.accessProfile,
+          warmupBars,
+        ),
+        adjustment: 'unknown',
+      });
+      if (token !== generation.current) return;
+      setState({ status: 'ready', dataset });
+      void store.select(null).then(() => setLibrary(store.snapshot()));
+    } catch (error) {
+      if (
+        token !== generation.current ||
+        (error instanceof ProviderError && error.category === 'cancelled')
+      )
+        return;
+      const keep =
+        previous.status === 'ready' &&
+        !(switched && previous.dataset.metadata.mode === 'live');
+      setState(keep ? previous : { status: 'initial' });
+      setNotice(
+        `${listing.symbol} could not be charted. ${
+          error instanceof ProviderError ? error.message : 'The request failed.'
+        }${keep ? ' Your current chart is unchanged.' : ''}`,
+      );
+    }
+  }
   function updatePreference(next: typeof preference) {
     setPreference(next);
     setPreferenceWarning(
@@ -456,6 +533,13 @@ export function App({
             </a>
           </nav>
           <div className="header-actions">
+            <SymbolSearch
+              variant="header"
+              search={findStocks}
+              cancelSearch={cancelFind}
+              onChoose={(listing) => void chartStock(listing)}
+              shortcut={!providerOpen}
+            />
             <button
               ref={pillRef}
               className={`source-pill ${source.tone}${source.symbol ? ' has-symbol' : ''}`}
@@ -637,6 +721,9 @@ export function App({
                 onDemo={() => void tryDemo()}
                 onImport={openImport}
                 onProvider={openProvider}
+                search={findStocks}
+                cancelSearch={cancelFind}
+                onChoose={(listing) => void chartStock(listing)}
                 onOpen={(next) => {
                   showPage(next);
                   // The card used is hidden now, so the page starts at its
@@ -656,8 +743,21 @@ export function App({
                 role="status"
                 aria-busy="true"
               >
-                <h2>Preparing the demo…</h2>
-                <p>Loading bundled synthetic price and volume data.</p>
+                {state.symbol ? (
+                  <>
+                    <h2>Charting {state.symbol}…</h2>
+                    <p>
+                      {hostedPreview
+                        ? 'Generating a year of sample daily prices for this preview.'
+                        : 'Loading a year of daily prices from Yahoo Finance.'}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h2>Preparing the demo…</h2>
+                    <p>Loading bundled synthetic price and volume data.</p>
+                  </>
+                )}
                 <div className="skeleton" />
               </GlassPanel>
             )}

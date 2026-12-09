@@ -233,6 +233,45 @@ it('searches London, Hong Kong and Tokyo, leaving out other counters', async () 
   expect(await find('us')).toEqual(['HSBC NYSE USD']);
 });
 
+it('searches every market at once for the quick search, in Yahoo order', async () => {
+  const { api } = provider({
+    quotes: [
+      { exchange: 'NYQ', quoteType: 'EQUITY', symbol: 'HSBC' },
+      { exchange: 'HKG', quoteType: 'EQUITY', symbol: '0005.HK' },
+      { exchange: 'HKG', quoteType: 'MUTUALFUND', symbol: '0P00008SPX.HK' },
+      { exchange: 'LSE', quoteType: 'EQUITY', symbol: 'HSBA.L' },
+      { exchange: 'HKG', quoteType: 'EQUITY', symbol: '80700.HK' },
+      { exchange: 'NSI', quoteType: 'EQUITY', symbol: 'HSBC.NS' },
+      { exchange: 'JPX', quoteType: 'EQUITY', symbol: '7203.T' },
+      { exchange: 'TOR', quoteType: 'EQUITY', symbol: 'AAPL.TO' },
+      { exchange: 'FRA', quoteType: 'EQUITY', symbol: 'TOM.F' },
+      // A London code reported on another market's exchange is refused.
+      { exchange: 'NMS', quoteType: 'EQUITY', symbol: 'BARC.L' },
+    ],
+  });
+  expect(
+    (await api.searchSymbol('hsbc', '', signal(), { market: 'all' })).map(
+      (listing) => `${listing.symbol} ${listing.exchange} ${listing.currency}`,
+    ),
+  ).toEqual([
+    'HSBC NYSE USD',
+    '0005.HK HKEX HKD',
+    'HSBA.L LSE GBX',
+    'HSBC.NS NSE INR',
+    '7203.T TSE JPY',
+  ]);
+  // With no matches, a typed symbol is read by its suffix; bare ones are US.
+  const empty = provider({ quotes: [] }).api;
+  const typed = async (text: string) =>
+    (await empty.searchSymbol(text, '', signal(), { market: 'all' })).map(
+      (listing) => listing.symbol,
+    );
+  expect(await typed('aapl')).toEqual(['AAPL']);
+  expect(await typed('reliance.ns')).toEqual(['RELIANCE.NS']);
+  expect(await typed('0700.hk')).toEqual(['0700.HK']);
+  expect(await typed('7203')).toEqual([]);
+});
+
 it('loads London history in pence, pounds or dollars and refuses other currencies', async () => {
   const london = (currency: string) => {
     const payload = yahooHistory(3);

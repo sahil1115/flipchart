@@ -1,5 +1,8 @@
 import { GlassPanel } from '../../components/GlassPanel';
+import { SymbolSearch } from '../../components/SymbolSearch';
 import type { HeatmapPalette } from '../../correlation/heatmap';
+import type { Listing } from '../../data/types';
+import { hostedPreview } from '../../sample/preview';
 import { ToolGallery } from './ToolGallery';
 import type { ToolPage } from './ToolGallery';
 export function Landing({
@@ -7,6 +10,9 @@ export function Landing({
   onImport,
   onProvider,
   onOpen,
+  search,
+  cancelSearch,
+  onChoose,
   palette = 'blue-orange',
   dark = false,
 }: {
@@ -14,6 +20,9 @@ export function Landing({
   onImport: () => void;
   onProvider: () => void;
   onOpen: (page: ToolPage) => void;
+  search: (query: string) => Promise<Listing[]>;
+  cancelSearch: () => void;
+  onChoose: (listing: Listing) => void;
   palette?: HeatmapPalette;
   dark?: boolean;
 }) {
@@ -21,20 +30,41 @@ export function Landing({
     <>
       <GlassPanel className="welcome-panel">
         <div className="welcome-copy">
-          <span className="badge">NO KEY NEEDED</span>
-          <h2>Meet your chart workspace.</h2>
+          <span className="badge">
+            {hostedPreview ? 'SAMPLE PRICES · NO KEY' : 'NO KEY NEEDED'}
+          </span>
+          <h2>Chart any stock in seconds.</h2>
           <p>
-            Start with a synthetic dataset, import your own daily CSV or connect
-            a market-data provider.
+            Search the US, India, the UK, Hong Kong and Japan, then explore a
+            year of daily candles, volume and 15 indicators.
           </p>
-          <button className="primary" onClick={onDemo}>
-            Try Demo <span aria-hidden="true">↗</span>
-          </button>
+          <SymbolSearch
+            variant="hero"
+            search={search}
+            cancelSearch={cancelSearch}
+            onChoose={onChoose}
+          />
           <p className="small">
-            780 daily bars · generated locally · no market-data requests
+            {hostedPreview
+              ? 'This preview charts generated sample prices. Run FlipChart locally for real Yahoo Finance prices.'
+              : 'Daily prices from Yahoo Finance (unofficial) · fetched only when you choose a stock'}
           </p>
         </div>
         <div className="entry-grid">
+          <div className="entry-item">
+            <span className="entry-icon" aria-hidden="true">
+              ↗
+            </span>
+            <div className="entry-text">
+              <h3>Explore the demo</h3>
+              <p>780 days of an imaginary stock, made in your browser.</p>
+            </div>
+            <div className="entry-action">
+              <button onClick={onDemo}>
+                Try Demo <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </div>
           <div className="entry-item">
             <span className="entry-icon" aria-hidden="true">
               ↥
@@ -55,16 +85,12 @@ export function Landing({
             </span>
             <div className="entry-text">
               <h3>Connect a provider</h3>
-              <p>Connect live daily market data.</p>
+              <p>Use your own Twelve Data or Alpha Vantage key.</p>
             </div>
             <div className="entry-action">
               <button onClick={onProvider}>
                 Connect Provider <span aria-hidden="true">→</span>
               </button>
-              <p className="small">
-                Twelve Data · free Yahoo Finance for US, India, UK, Hong Kong
-                and Japan stocks
-              </p>
             </div>
           </div>
         </div>

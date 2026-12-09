@@ -15,6 +15,8 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { createDemoDataset } from '../demo/dataset';
 import { DatasetRepository } from '../storage/datasets';
 import { fixtureDataset } from '../../tests/fixtures/dataset';
+import { yahooHistory, yahooSearch } from '../../tests/fixtures/yahoo-finance';
+import { YahooFinanceProvider } from '../providers/yahoo-finance';
 function repository() {
   return new DatasetRepository({
     read: async () => null,
@@ -201,5 +203,77 @@ it('opens each analysis page from the home gallery without fetching', () => {
     scroll.mockRestore();
     fetcher.mockRestore();
     history.replaceState(null, '', location.pathname);
+  }
+});
+
+it('charts a stock from the quick search in one step and keeps the chart when one fails', async () => {
+  const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  const requests: string[] = [];
+  const fetcher = vi.fn<typeof fetch>(async (input) => {
+    const url = new URL(String(input), 'http://localhost');
+    requests.push(`${url.pathname} ${url.search}`);
+    if (url.pathname.endsWith('/search'))
+      return Response.json(
+        url.searchParams.get('q') === 'fixture'
+          ? yahooSearch({
+              symbol: 'FIXTURE.NS',
+              exchange: 'NSI',
+              name: 'Fictional NSE Company',
+            })
+          : yahooSearch({ symbol: 'LIMIT', exchange: 'NYQ', name: 'Limited' }),
+      );
+    return url.searchParams.get('symbol') === 'FIXTURE.NS'
+      ? Response.json(yahooHistory())
+      : Response.json({ error: 'limited' }, { status: 429 });
+  });
+  try {
+    render(
+      <App
+        repository={repository()}
+        provider={new YahooFinanceProvider(fetcher)}
+      />,
+    );
+    const hero = screen.getByRole('combobox', {
+      name: 'Search a stock to chart',
+    });
+    expect(
+      screen.getByRole('group', { name: 'Popular stocks' }),
+    ).toHaveTextContent('Reliance');
+    fireEvent.focus(hero);
+    fireEvent.change(hero, { target: { value: 'fixture' } });
+    expect(
+      await screen.findByRole('option', { name: /FIXTURE\.NS/ }),
+    ).toHaveAttribute('aria-selected', 'true');
+    expect(requests).toEqual(['/api/yahoo/search ?q=fixture']);
+    // Enter charts the highlighted match: no drawer, key or Load button.
+    fireEvent.keyDown(hero, { key: 'Enter' });
+    expect(await screen.findByText('Chart ready')).toBeVisible();
+    expect(
+      screen.getByRole('button', {
+        name: 'Data source: Yahoo Finance · FIXTURE.NS',
+      }),
+    ).toBeVisible();
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toMatch(/^\/api\/yahoo\/history \?symbol=FIXTURE\.NS/);
+    // The / key focuses the header search from anywhere but a text field.
+    fireEvent.keyDown(document.body, { key: '/' });
+    const header = screen.getByRole('combobox', {
+      name: 'Quick chart: search stocks',
+    });
+    expect(header).toHaveFocus();
+    fireEvent.change(header, { target: { value: 'limit' } });
+    await screen.findByRole('option', { name: /LIMIT/ });
+    fireEvent.keyDown(header, { key: 'Enter' });
+    expect(
+      await screen.findByText(/LIMIT could not be charted/),
+    ).toHaveTextContent('Your current chart is unchanged.');
+    expect(screen.getByText('Chart ready')).toBeVisible();
+    expect(
+      screen.getByRole('button', {
+        name: 'Data source: Yahoo Finance · FIXTURE.NS',
+      }),
+    ).toBeVisible();
+  } finally {
+    scroll.mockRestore();
   }
 });

@@ -186,15 +186,23 @@ export function yahooListing(query: string, market: YahooMarket): Listing {
 }
 export const yahooNseListing = (query: string) => yahooListing(query, 'india');
 
-/** Stocks and ETFs on the chosen market from Yahoo's search payload. */
-function searchListings(payload: unknown, market: YahooMarket): Listing[] {
-  const config = yahooMarkets[market];
+/**
+ * Stocks and ETFs from Yahoo's search payload on the given markets, in
+ * Yahoo's order. A quote's market comes from its symbol's suffix.
+ */
+function searchListings(
+  payload: unknown,
+  markets: readonly YahooMarket[],
+): Listing[] {
   const quotes = object(payload, 'Yahoo search').quotes;
   if (!Array.isArray(quotes)) throw new Error('Invalid search');
   const listings: Listing[] = [];
   for (const item of quotes) {
     if (typeof item !== 'object' || item === null) continue;
     const quote = item as Record<string, unknown>;
+    if (typeof quote.symbol !== 'string') continue;
+    const market = yahooMarketOf(quote.symbol);
+    const config = yahooMarkets[market];
     const place =
       typeof quote.exchange === 'string' &&
       Object.hasOwn(config.exchanges, quote.exchange)
@@ -202,9 +210,8 @@ function searchListings(payload: unknown, market: YahooMarket): Listing[] {
         : undefined;
     if (
       !place ||
-      typeof quote.symbol !== 'string' ||
+      !markets.includes(market) ||
       !['EQUITY', 'ETF'].includes(String(quote.quoteType)) ||
-      yahooMarketOf(quote.symbol) !== market ||
       !config.pattern.test(
         config.suffix
           ? quote.symbol.slice(0, -config.suffix.length)
@@ -248,9 +255,13 @@ export class YahooFinanceProvider implements ConnectedProvider {
     const cancelled = () =>
       new ProviderError('cancelled', 'The request was cancelled.');
     if (signal.aborted) throw cancelled();
-    const market: YahooMarket = isYahooMarket(options.market)
-      ? options.market
-      : 'india';
+    // "all" searches every supported market at once, as the quick search does.
+    const all = options.market === 'all';
+    const market: YahooMarket = all
+      ? yahooMarketOf(query.trim().toUpperCase())
+      : isYahooMarket(options.market)
+        ? options.market
+        : 'india';
     const text = query.trim();
     let typed: Listing | null = null;
     try {
@@ -297,7 +308,7 @@ export class YahooFinanceProvider implements ConnectedProvider {
     if (signal.aborted) throw cancelled();
     let matches: Listing[];
     try {
-      matches = searchListings(payload, market);
+      matches = searchListings(payload, all ? yahooMarketIds : [market]);
     } catch {
       return fallback(
         new ProviderError(
