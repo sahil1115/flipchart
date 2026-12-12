@@ -5360,6 +5360,15 @@ html .symbol-search-picks button.chip {
   }
 }
 
+/* These choices name themselves and their groups keep accessible names, so the
+   labels give way where the row is tight, also in fonts wider than Segoe UI. */
+@media (max-width: 600px), (min-width: 1101px) and (max-width: 1600px) {
+  .toolbar-segment:has([aria-label='Chart type'], [aria-label='Price overlays'])
+    > .metric-label {
+    display: none;
+  }
+}
+
 /* One line for the data's source and gaps; the details open on request. */
 .data-line {
   margin: 0 0 10px;
@@ -5557,14 +5566,6 @@ html[data-theme='terminal-amber'] :is(.insight-art, .insight-mark) {
   }
   .quote-strip .metric-card {
     padding: 12px 14px;
-  }
-  /* These choices name themselves; their groups keep accessible names. */
-  .toolbar-segment:not(.momentum-control):has(
-      [aria-label='Chart type'],
-      [aria-label='Price overlays']
-    )
-    > .metric-label {
-    display: none;
   }
 }
 html[data-reduced-effects='true'] .insight-page {
