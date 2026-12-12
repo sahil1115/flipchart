@@ -173,6 +173,15 @@ export function App({
       );
     setPage(next);
   }
+  /**
+   * Opens a page from a card. The card is hidden then, so the page starts at
+   * its top and focus moves to it.
+   */
+  function enterPage(next: Page) {
+    showPage(next);
+    window.scrollTo({ top: 0 });
+    document.getElementById('workspace')?.focus({ preventScroll: true });
+  }
   useEffect(() => {
     applyTheme(theme, preference.reducedEffects);
   }, [theme, preference.reducedEffects]);
@@ -724,15 +733,7 @@ export function App({
                 search={findStocks}
                 cancelSearch={cancelFind}
                 onChoose={(listing) => void chartStock(listing)}
-                onOpen={(next) => {
-                  showPage(next);
-                  // The card used is hidden now, so the page starts at its
-                  // top and focus moves to it.
-                  window.scrollTo({ top: 0 });
-                  document
-                    .getElementById('workspace')
-                    ?.focus({ preventScroll: true });
-                }}
+                onOpen={enterPage}
                 palette={preference.heatmapPalette}
                 dark={theme.colorScheme === 'dark'}
               />
@@ -778,6 +779,12 @@ export function App({
                 theme={theme}
                 onChangeData={home}
                 onHistoryRequirement={historyRequirement}
+                palette={preference.heatmapPalette}
+                onOpenPage={(next) => {
+                  if (next === 'monthly') setMonthlyDataset(dataset);
+                  else setQuantDataset(dataset);
+                  enterPage(next);
+                }}
               />
             )}
             {library.datasets.length > 0 && (

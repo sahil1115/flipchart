@@ -6,7 +6,7 @@ import { canvasBlob } from '../../correlation/image';
 import { cellColors, legendGradient } from '../../correlation/heatmap';
 import type { HeatmapPalette } from '../../correlation/heatmap';
 import { downloadBlob, downloadText } from '../../import-export/export';
-import { exchangeDate } from '../../providers/twelve-data';
+import { safeToday } from '../../providers/twelve-data';
 import { StockPicker } from '../../components/StockPicker';
 import { drawSeasonality } from '../../seasonality/image';
 import {
@@ -21,14 +21,6 @@ import {
 import type { SeasonalityResult } from '../../seasonality/seasonality';
 import { hostedPreview, yahooCredit } from '../../sample/preview';
 
-const safeToday = (timezone: string | null) => {
-  try {
-    return exchangeDate(timezone);
-  } catch {
-    // A mistyped timezone in an imported file must not break the page.
-    return new Date().toISOString().slice(0, 10);
-  }
-};
 const priceBasis: Record<Dataset['metadata']['adjustment'], string> = {
   adjusted: 'adjusted prices',
   raw: 'unadjusted prices',

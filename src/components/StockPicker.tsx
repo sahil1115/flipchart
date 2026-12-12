@@ -8,6 +8,7 @@ import {
   YahooFinanceProvider,
   yahooListing,
   yahooMarketIds,
+  yahooMarketOf,
   yahooMarkets,
 } from '../providers/yahoo-finance';
 import type { YahooMarket } from '../providers/yahoo-finance';
@@ -84,12 +85,25 @@ export function StockPicker({
     () => new LiveSession(new YahooFinanceProvider()),
     [],
   );
-  const [country, setCountry] = useState<Country>('india');
-  const [query, setQuery] = useState('');
+  // A Yahoo stock already on the page stays chosen, so loading a longer
+  // history for it takes one click.
+  const [start] = useState(() =>
+    loaded?.metadata.provider === 'yahoo-finance'
+      ? loaded.metadata.listing
+      : null,
+  );
+  const [country, setCountry] = useState<Country>(() =>
+    start ? yahooMarketOf(start.symbol) : 'india',
+  );
+  const [query, setQuery] = useState(start?.symbol ?? '');
   const [results, setResults] = useState<Listing[]>([]);
-  const [selected, setSelected] = useState<Listing | null>(null);
+  const [selected, setSelected] = useState<Listing | null>(start);
   const [years, setYears] = useState<Span>(defaultYears);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(
+    start
+      ? `${start.symbol} is shown below. For a longer history, change History and choose ${loadLabel}.`
+      : '',
+  );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);

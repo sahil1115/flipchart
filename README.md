@@ -27,6 +27,14 @@ No backend, database server, or API key is needed for demo data or CSV imports.
 
 ![The FlipChart home page: a search for HSBC lists its New York, Hong Kong and London listings, beside Try Demo, Import CSV and Connect Provider](assets/screenshots/quick-chart.png)
 
+- The Chart page opens with the stock at a glance: the price and its change, where it sits in its 52-week range, and its return over 1 week to 1 year. Below the chart, a short reading says in plain English how the price compares with its averages, its recent gains and falls, its 52-week high and its usual volatility.
+- Two cards beside that reading preview the same stock on other pages: its months as a heatmap, and how bad its worst days were. Choose **Open Monthly returns** or **Open Quant analysis** to see the full page with the stock already loaded; a longer history is one more click there.
+- Choose **About this data** above the chart for the data's source, its dates and any skipped sessions.
+
+![The Chart page for Reliance Industries: price, 52-week range and returns at the top, the candlestick chart with indicators, and a plain-English reading beside previews of its monthly returns and worst days](assets/screenshots/stock-page.png)
+
+_Screenshot from live Yahoo Finance data on 12 December 2026. Values change with the market._
+
 - Choose **Try Demo** to explore the charts immediately.
 - Choose **Import CSV** to load daily price data from a file.
 - Choose **Connect Provider** (or the data-source button at the top right) to load history from Twelve Data, Alpha Vantage, or Yahoo Finance. See [Connect market data](#connect-market-data).

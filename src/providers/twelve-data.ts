@@ -73,6 +73,15 @@ export function exchangeDate(
   const part = (type: string) => parts.find((p) => p.type === type)!.value;
   return `${part('year')}-${part('month')}-${part('day')}` as TradingDate;
 }
+/** Today on the listing's exchange, or in UTC when its timezone is not valid. */
+export function safeToday(timezone: string | null): TradingDate {
+  try {
+    return exchangeDate(timezone);
+  } catch {
+    // A mistyped timezone in an imported file must not break the page.
+    return exchangeDate(null);
+  }
+}
 function safeText(
   value: unknown,
   credential: string,

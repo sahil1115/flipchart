@@ -11,7 +11,7 @@ for (const width of [375, 1440]) {
     await page.getByRole('button', { name: /Try Demo/ }).click();
     const chart = page.getByTestId('price-chart');
     await expect(chart.locator('canvas').first()).toBeVisible();
-    await expect(page.locator('.summary-strip .metric-card')).toHaveCount(6);
+    await expect(page.locator('.quote-strip .metric-card')).toHaveCount(3);
     await expect(
       page.getByTestId('volume-chart').locator('canvas').first(),
     ).toBeVisible();

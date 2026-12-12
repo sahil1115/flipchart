@@ -69,6 +69,7 @@ for (const [interval, label] of [
   }) => {
     await importHolidayHistory(page);
     await page.getByRole('button', { name: `${interval} interval` }).click();
+    await page.getByText('About this data').click();
     const notice = page.getByText(/groups have missing weekdays/);
     await expect(notice).toBeVisible();
     // Only the unfilled first/last periods may be excluded, never interior holidays.

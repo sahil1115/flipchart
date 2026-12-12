@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GlassPanel } from '../../components/GlassPanel';
 import { SplitChart } from '../../charts/SplitChart';
-import { formatPrice } from '../../data/currency';
 import type { Dataset, TradingDate } from '../../data/types';
 import type { Parameters } from '../../indicators/core';
 import type {
@@ -13,6 +12,10 @@ import { calculateDataset } from '../../indicators/core';
 import { definitions, momentumIds } from '../../indicators/presentation';
 import { IndicatorControls } from './IndicatorControls';
 import { IndicatorCard } from './IndicatorCard';
+import { StockInsights } from './StockInsights';
+import type { StockPage } from './StockInsights';
+import { StockQuote } from './StockQuote';
+import type { HeatmapPalette } from '../../correlation/heatmap';
 import { useWorkspace } from '../../state/workspace';
 import type { DisplayRange } from '../../state/workspace';
 import type { ThemeDefinition } from '../../themes/themes';
@@ -21,7 +24,6 @@ import { aggregateDaily } from '../../data/aggregate';
 import { useDashboard } from '../../state/dashboard';
 import { exportDataset, downloadText } from '../../import-export/export';
 import type { ExportWindow } from '../../import-export/export';
-import { dailySummary } from '../../indicators/summary';
 import { formatValue, paneLabels } from './readout';
 import { hostedPreview, yahooName } from '../../sample/preview';
 
@@ -38,11 +40,16 @@ export function DatasetWorkspace({
   theme,
   onChangeData,
   onHistoryRequirement,
+  onOpenPage,
+  palette = 'blue-orange',
 }: {
   dataset: Dataset;
   theme: ThemeDefinition;
   onChangeData: () => void;
   onHistoryRequirement?: (bars: number, nativeBars: number) => void;
+  /** Opens another page with the loaded dataset already on it. */
+  onOpenPage: (page: StockPage) => void;
+  palette?: HeatmapPalette;
 }) {
   const {
     chartStyle,
@@ -107,7 +114,6 @@ export function DatasetWorkspace({
         : aggregateDaily(sourceDataset, interval as 'weekly' | 'monthly'),
     [sourceDataset, interval],
   );
-  const summary = useMemo(() => dailySummary(sourceDataset), [sourceDataset]);
   useEffect(
     () =>
       onHistoryRequirement?.(
@@ -177,7 +183,6 @@ export function DatasetWorkspace({
     [outputs, parameters, interval],
   );
   const latest = dataset.candles.at(-1);
-  const previous = dataset.candles.at(-2);
   if (!latest)
     return (
       <GlassPanel className="state-panel" role="status">
@@ -204,153 +209,88 @@ export function DatasetWorkspace({
     (metadata.freshness === 'stale' ||
       exchangeDate(listing.timezone, new Date(metadata.retrievedAt)) !==
         exchangeDate(listing.timezone));
-  const change = previous ? latest.close - previous.close : null;
-  const percent =
-    change !== null && previous && previous.close !== 0
-      ? (change / previous.close) * 100
-      : null;
-  const money = (value: number) => formatPrice(value, listing.currency);
+  const skipped = (live && metadata.skippedSessions) || 0;
   const unknownVolume = dataset.candles.filter(
     (candle) => candle.volume === null,
   ).length;
   return (
     <>
-      <section
-        className="summary workspace-summary"
-        aria-label="Dataset summary"
-      >
-        <div className="summary-strip">
-          <GlassPanel className="metric-card summary-listing">
-            <span className="metric-label">LISTING</span>
-            <strong>{listing.symbol}</strong>
-            <p className="small" title={listing.name ?? undefined}>
-              {listing.name ?? 'Name unavailable'}
-            </p>
-            <p className="small">
-              {demo ? 'SYNTHETIC' : metadata.mode.toUpperCase()} ·{' '}
-              {listing.exchange ?? 'Exchange unavailable'} ·{' '}
-              {listing.currency ?? 'Currency unavailable'} ·{' '}
-              {listing.timezone ?? 'Timezone unavailable'}
-            </p>
-          </GlassPanel>
-          <GlassPanel className="summary-price metric-card">
-            <span className="metric-label">
-              LATEST CLOSE{latest.incomplete ? ' · PROVISIONAL' : ''}
-            </span>
-            <strong>{money(latest.close)}</strong>
-            <p className="small">
-              {latest.time} · {interval} ·{' '}
-              {demo
-                ? 'Synthetic'
-                : live
-                  ? stale
-                    ? 'Stale loaded data'
-                    : 'Provider history · delay unverified'
-                  : 'Historical import'}
-            </p>
-          </GlassPanel>
-          <GlassPanel className="metric-card summary-change">
-            <span className="metric-label">CHANGE</span>
-            <strong
-              className={
-                change !== null && change < 0 ? 'negative' : 'positive'
-              }
-            >
-              {change === null
-                ? 'Unavailable'
-                : `${change >= 0 ? '+' : '−'}${money(Math.abs(change))}`}
-            </strong>
-            <span
-              className={
-                percent !== null && percent < 0 ? 'negative' : 'positive'
-              }
-            >
-              {percent === null
-                ? 'Unavailable'
-                : `${percent >= 0 ? '+' : ''}${percent.toFixed(2)}%`}
-            </span>
-            <p className="small">
-              {interval === 'daily'
-                ? 'Previous-session change'
-                : 'Previous-bar change'}
-            </p>
-          </GlassPanel>
-          <GlassPanel className="summary-stat metric-card">
-            <span className="metric-label">VOLUME</span>
-            <strong title={latest.volume?.toLocaleString('en-US')}>
-              {latest.volume === null
-                ? 'Unavailable'
-                : formatValue(latest.volume, 'volume')}
-            </strong>
-            <p className="small">
-              Latest bar ·{' '}
-              {demo
-                ? 'Synthetic units'
-                : live
-                  ? 'As supplied by provider'
-                  : 'As supplied in CSV'}
-            </p>
-          </GlassPanel>
-          <div
-            className="coverage-strip"
-            role="region"
-            aria-label="Daily coverage metrics"
-          >
-            <GlassPanel className="metric-card">
-              <span className="metric-label">52-WEEK RANGE</span>
-              <strong>
-                {summary.high52 === null || summary.low52 === null
-                  ? 'Unavailable'
-                  : `${money(summary.low52)} – ${money(summary.high52)}`}
-              </strong>
-              <p className="small">
-                {summary.high52 === null || summary.low52 === null
-                  ? 'Needs 52 weeks of finalized daily history'
-                  : `Finalized daily source · ${summary.time ?? 'unavailable'}`}
-              </p>
-            </GlassPanel>
-            <GlassPanel className="metric-card">
-              <span className="metric-label">DISTANCE FROM SMA-200</span>
-              <strong>
-                {summary.distance200 === null
-                  ? 'Unavailable'
-                  : `${summary.distance200 >= 0 ? '+' : ''}${summary.distance200.toFixed(2)}%`}
-              </strong>
-              <p className="small">
-                {summary.distance200 === null
-                  ? 'Needs 200 finalized daily bars and nonzero average'
-                  : 'Daily finalized · independent of chart range and interval'}
-              </p>
-            </GlassPanel>
-          </div>
-        </div>
-      </section>
-      {metadata.aggregation && (
+      <StockQuote
+        source={sourceDataset}
+        dataset={dataset}
+        status={
+          demo
+            ? 'Synthetic'
+            : live
+              ? stale
+                ? 'Stale loaded data'
+                : 'Provider history, delay unverified'
+              : 'Historical import'
+        }
+      />
+      {stale && (
         <div className="notice" role="status">
-          {metadata.aggregation} Group timestamps mark the first calendar date,
-          not the close date. Actual source coverage{' '}
-          {metadata.aggregationDetails?.sourceCoverage?.from} –{' '}
-          {metadata.aggregationDetails?.sourceCoverage?.to}.{' '}
-          {
-            metadata.aggregationDetails?.groups.filter((group) => group.partial)
-              .length
-          }{' '}
-          groups have missing weekdays (exchange holidays are unverified);{' '}
-          {dataset.candles.filter((bar) => bar.incomplete).length} provisional
-          or unfilled edge groups are excluded from finalized calculations. Week
-          boundaries are Monday–Sunday; month boundaries use the source date
-          calendar. No provider interval request is made.
+          Stale: refresh failed or this data was fetched on an earlier exchange
+          date. Loaded chart retained.
         </div>
       )}
-      {live && (
-        <div className="notice" role="status">
-          {metadata.source} ·{' '}
-          {stale
-            ? 'Stale: refresh failed or this data was fetched on an earlier exchange date. Loaded chart retained.'
-            : `Fetched ${metadata.interval} history; real-time status and exchange delay are not verified.`}{' '}
-          Actual coverage {metadata.coverage?.from} – {metadata.coverage?.to}.
-          Refresh manually in Data connection. Provider data is session-only.
-        </div>
+      {(live || metadata.aggregation) && (
+        <details className="data-line">
+          <summary>
+            <strong>About this data</strong>
+            {live && (
+              <span>
+                {providerName} · {metadata.coverage?.from} –{' '}
+                {metadata.coverage?.to}
+              </span>
+            )}
+            {skipped > 0 && (
+              <span>
+                {skipped.toLocaleString('en-US')}{' '}
+                {skipped === 1 ? 'session' : 'sessions'} skipped
+              </span>
+            )}
+            {metadata.aggregation && (
+              <span>{interval} bars worked out from daily prices</span>
+            )}
+          </summary>
+          {live && (
+            <p>
+              {metadata.source} · Fetched {sourceDataset.metadata.interval}{' '}
+              history; real-time status and exchange delay are not verified.
+              Actual coverage {metadata.coverage?.from} –{' '}
+              {metadata.coverage?.to}. Refresh manually in Data connection.
+              Provider data is session-only.
+            </p>
+          )}
+          {skipped > 0 && (
+            <p>
+              {skipped.toLocaleString('en-US')}{' '}
+              {skipped === 1 ? 'session was' : 'sessions were'} skipped because
+              the provider returned missing or inconsistent prices. They are not
+              filled in, corrected or estimated.
+            </p>
+          )}
+          {metadata.aggregation && (
+            <p>
+              {metadata.aggregation} Group timestamps mark the first calendar
+              date, not the close date. Actual source coverage{' '}
+              {metadata.aggregationDetails?.sourceCoverage?.from} –{' '}
+              {metadata.aggregationDetails?.sourceCoverage?.to}.{' '}
+              {
+                metadata.aggregationDetails?.groups.filter(
+                  (group) => group.partial,
+                ).length
+              }{' '}
+              groups have missing weekdays (exchange holidays are unverified);{' '}
+              {dataset.candles.filter((bar) => bar.incomplete).length}{' '}
+              provisional or unfilled edge groups are excluded from finalized
+              calculations. Week boundaries are Monday–Sunday; month boundaries
+              use the source date calendar. No provider interval request is
+              made.
+            </p>
+          )}
+        </details>
       )}
       {latest.incomplete && (
         <div className="notice" role="status">
@@ -359,14 +299,6 @@ export function DatasetWorkspace({
           valid values show their actual date.
         </div>
       )}
-      {live && metadata.skippedSessions ? (
-        <div className="notice" role="status">
-          {metadata.skippedSessions.toLocaleString('en-US')}{' '}
-          {metadata.skippedSessions === 1 ? 'session was' : 'sessions were'}{' '}
-          skipped because the provider returned missing or inconsistent prices.
-          They are not filled in, corrected or estimated.
-        </div>
-      ) : null}
       {unknownVolume > 0 && (
         <div className="notice" role="status">
           {unknownVolume.toLocaleString('en-US')}{' '}
@@ -492,8 +424,13 @@ export function DatasetWorkspace({
                 ))}
               </select>
             </label>
-            <button className="reset-button" onClick={resetChart}>
-              Reset view <span aria-hidden="true">↺</span>
+            <button
+              className="reset-button"
+              aria-label="Reset view"
+              title="Reset view"
+              onClick={resetChart}
+            >
+              <span aria-hidden="true">↺</span>
             </button>
           </div>
           <h2 className="visually-hidden">Price &amp; volume</h2>
@@ -577,6 +514,11 @@ export function DatasetWorkspace({
             </span>
           </div>
         </GlassPanel>
+        <StockInsights
+          dataset={sourceDataset}
+          palette={palette}
+          onOpen={onOpenPage}
+        />
         <aside className="readout-rail" aria-label="Indicator values">
           <div className={`readout-heading${cursor ? ' inspecting' : ''}`}>
             <div className="readout-title">

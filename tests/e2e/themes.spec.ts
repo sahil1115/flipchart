@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 
 for (const width of [375, 1440]) {
   test(`themes preserve charts and fit at ${width}px`, async ({ page }) => {
+    // Seven themes and three reloads: WebKit on Windows needs about a minute.
+    test.setTimeout(120_000);
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.setViewportSize({ width, height: 1000 });

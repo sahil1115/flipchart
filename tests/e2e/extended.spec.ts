@@ -54,6 +54,7 @@ for (const width of [375, 768, 1440])
     await expect(
       page.getByRole('region', { name: 'Dataset summary' }),
     ).toContainText('Previous-bar change');
+    await page.getByText('About this data').click();
     await expect(page.getByText(/Local weekly: first open/)).toBeVisible();
     await expect(roc).toContainText('weekly periods');
     await expect(

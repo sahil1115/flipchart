@@ -7,7 +7,7 @@ import type { Dataset, TradingDate } from '../../data/types';
 import { downloadText } from '../../import-export/export';
 import { benchmarks } from '../../performance/performance';
 import { LiveSession } from '../../providers/live-session';
-import { exchangeDate } from '../../providers/twelve-data';
+import { exchangeDate, safeToday } from '../../providers/twelve-data';
 import { ProviderError } from '../../providers/types';
 import {
   YahooFinanceProvider,
@@ -67,14 +67,6 @@ const periodLabel: Record<ReturnPeriod, string> = {
   monthly: 'Monthly',
 };
 
-const safeToday = (timezone: string | null) => {
-  try {
-    return exchangeDate(timezone);
-  } catch {
-    // A mistyped timezone in an imported file must not break the page.
-    return new Date().toISOString().slice(0, 10);
-  }
-};
 /** The market whose index funds fit this stock, if any. */
 function marketOf(dataset: Dataset): Market | null {
   const { symbol, currency } = dataset.metadata.listing;
