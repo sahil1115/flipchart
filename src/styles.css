@@ -3621,6 +3621,21 @@ html[data-theme='glass-light'][data-reduced-effects='true']
   gap: 10px;
   min-width: 0;
 }
+.quant-below {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 24px;
+  align-items: start;
+}
+.quant-below > div {
+  display: grid;
+  gap: 10px;
+}
+.quant-duo {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
 .quant-pair {
   display: grid;
   gap: 20px;
@@ -3716,6 +3731,9 @@ html[data-theme='glass-light'][data-reduced-effects='true']
   stroke-width: 2;
   stroke-linejoin: round;
 }
+.quant-volatility {
+  stroke-width: 1.5;
+}
 .quant-steady {
   fill: var(--text);
   stroke: var(--surface-opaque);
@@ -3776,7 +3794,20 @@ html[data-theme='glass-light'][data-reduced-effects='true']
     grid-template-columns: minmax(0, 1fr);
   }
 }
+@media (min-width: 681px) and (max-width: 1100px) {
+  .quant-card.solo {
+    grid-column: 1 / -1;
+  }
+  .quant-duo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    align-items: start;
+  }
+}
 @media (max-width: 680px) {
+  .quant-below {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .quant-grid {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -3,8 +3,9 @@ import type { Candle, TradingDate } from '../data/types';
 /**
  * Plain statistics on a stock's period returns: expected value, variance, a
  * confidence interval for the mean, the shape of the distribution against a
- * normal curve, Value at Risk, volatility drag, and correlation and
- * least-squares beta against an index.
+ * normal curve, Value at Risk, volatility drag, whether one return predicts
+ * the next, volatility that comes in spells, and correlation and least-squares
+ * beta against an index.
  * Returns are simple price changes in percent (not log returns, and not total
  * returns: dividends are not included).
  */
@@ -519,6 +520,193 @@ export function volatilityDrag(stats: ReturnStatistics): VolatilityDrag {
     compound: 100 * Math.expm1(logMean),
     averageYear: 100 * ((1 + average / 100) ** yearly - 1),
     compoundYear: 100 * Math.expm1(yearly * logMean),
+  };
+}
+
+/** Each return after the first with the one before it, skipping any gap. */
+function consecutive(stats: ReturnStatistics): [PeriodReturn, PeriodReturn][] {
+  const { returns, period } = stats;
+  const next = (before: string, key: string) =>
+    period === 'daily' ||
+    (period === 'weekly'
+      ? addDays(key, -7) === before
+      : previousMonth(key) === before);
+  return returns.flatMap((item, index) => {
+    const before = returns[index - 1];
+    return before && next(before.key, item.key)
+      ? [[before, item] as [PeriodReturn, PeriodReturn]]
+      : [];
+  });
+}
+
+export interface Autoregression {
+  /** Pairs of one return and the next. */
+  n: number;
+  /** φ: the least-squares slope of each return on the one before it. */
+  phi: number;
+  /** c: the intercept, percent per period. */
+  intercept: number;
+  /** Heteroskedasticity-robust (HC1) standard error of φ. */
+  standardError: number;
+  low: number;
+  high: number;
+  /** Share of a return's variance that the one before it explains, 0–1. */
+  rSquared: number;
+  /** Average return after a rise and after a fall; null when there were none. */
+  afterUp: number | null;
+  afterDown: number | null;
+  verdict: 'no-link' | 'momentum' | 'reversal';
+  /** `index` holds the earlier return and `stock` the one after it. */
+  points: PairedReturn[];
+}
+
+/**
+ * AR(1): r(t) = c + φ·r(t−1) + ε, by least squares. Volatility comes in
+ * spells, which makes the textbook standard error too small, so the 95% range
+ * uses White's robust one with the n/(n − 2) correction. Null when nothing
+ * moved or too few periods are consecutive.
+ */
+export function autoregression(stats: ReturnStatistics): Autoregression | null {
+  const pairs = consecutive(stats);
+  const n = pairs.length;
+  // 20 returns in a row, the page's minimum, make 19 pairs.
+  if (n < minimumReturns - 1 || !(stats.variance.variance > 1e-18)) return null;
+  const x = pairs.map(([before]) => before.value);
+  const y = pairs.map(([, after]) => after.value);
+  const xMean = mean(x);
+  const yMean = mean(y);
+  let sxx = 0;
+  let sxy = 0;
+  let syy = 0;
+  for (let i = 0; i < n; i++) {
+    sxx += (x[i]! - xMean) ** 2;
+    sxy += (x[i]! - xMean) * (y[i]! - yMean);
+    syy += (y[i]! - yMean) ** 2;
+  }
+  if (!(sxx > 0) || !(syy > 0)) return null;
+  const phi = sxy / sxx;
+  const intercept = yMean - phi * xMean;
+  let meat = 0;
+  for (let i = 0; i < n; i++)
+    meat += ((x[i]! - xMean) * (y[i]! - intercept - phi * x[i]!)) ** 2;
+  const standardError = Math.sqrt((n / (n - 2)) * meat) / sxx;
+  const reach = tCritical(n - 2) * standardError;
+  const low = phi - reach;
+  const high = phi + reach;
+  const ups = y.filter((_, i) => x[i]! > 0);
+  const downs = y.filter((_, i) => x[i]! < 0);
+  return {
+    n,
+    phi,
+    intercept,
+    standardError,
+    low,
+    high,
+    rSquared: sxy ** 2 / (sxx * syy),
+    afterUp: ups.length ? mean(ups) : null,
+    afterDown: downs.length ? mean(downs) : null,
+    verdict: low > 0 ? 'momentum' : high < 0 ? 'reversal' : 'no-link',
+    points: pairs.map(([before, after]) => ({
+      key: after.key,
+      date: after.date,
+      index: before.value,
+      stock: after.value,
+    })),
+  };
+}
+
+/** Returns in each rolling window: about a month, a quarter and a year. */
+export const volatilityWindow: Record<ReturnPeriod, number> = {
+  daily: 21,
+  weekly: 13,
+  monthly: 12,
+};
+/** RiskMetrics' weight on the last variance; the newest shock gets the rest. */
+export const ewmaLambda = 0.94;
+
+export interface VolatilityPoint {
+  /** The last date in the window. */
+  date: TradingDate;
+  /** Volatility a year, percent. */
+  value: number;
+}
+export interface VolatilitySpells {
+  window: number;
+  /** Rolling sample volatility a year; empty when the history is too short. */
+  rolling: VolatilityPoint[];
+  calmest: VolatilityPoint | null;
+  wildest: VolatilityPoint | null;
+  /** EWMA volatility after the last return, percent a year. */
+  now: number;
+  /** σ over the whole history, percent a year. */
+  longRun: number;
+  /** now ÷ long run. */
+  ratio: number;
+  /** Lag-1 autocorrelation of the squared shocks, −1 to +1. */
+  clustering: number;
+  /** Chance alone stays within ± this about 95% of the time, 1.96/√n. */
+  chance: number;
+  clustered: boolean;
+}
+
+/**
+ * Volatility that comes in spells. GARCH(1,1) is σ²(t) = ω + α·ε²(t−1) +
+ * β·σ²(t−1), with ε the distance from the average return. This uses its
+ * simplest member, the exponentially weighted average, with ω = 0, α = 0.06
+ * and β = 0.94 set rather than fitted, starting from the long-run variance.
+ * Null when the price never moved.
+ */
+export function volatilitySpells(
+  stats: ReturnStatistics,
+): VolatilitySpells | null {
+  const { returns, period } = stats;
+  const { variance, annualSd } = stats.variance;
+  if (!(variance > 1e-18)) return null;
+  const yearly = Math.sqrt(periodsPerYear[period]);
+  const average = stats.expected.mean;
+  const window = volatilityWindow[period];
+  const rolling: VolatilityPoint[] = [];
+  for (let end = window; end <= returns.length; end++) {
+    const values = returns.slice(end - window, end).map((item) => item.value);
+    const centre = mean(values);
+    const squares = values.reduce((sum, v) => sum + (v - centre) ** 2, 0);
+    rolling.push({
+      date: returns[end - 1]!.date,
+      value: yearly * Math.sqrt(squares / (window - 1)),
+    });
+  }
+  let calmest = rolling[0] ?? null;
+  let wildest = calmest;
+  for (const point of rolling) {
+    if (point.value < calmest!.value) calmest = point;
+    if (point.value > wildest!.value) wildest = point;
+  }
+  let current = variance;
+  for (const item of returns)
+    current =
+      ewmaLambda * current + (1 - ewmaLambda) * (item.value - average) ** 2;
+  const now = yearly * Math.sqrt(current);
+  // How far each squared shock is from the usual one, against the next.
+  const excess = (item: PeriodReturn) => (item.value - average) ** 2 - variance;
+  const spread = returns.reduce((sum, item) => sum + excess(item) ** 2, 0);
+  const linked = consecutive(stats).reduce(
+    (sum, [before, after]) => sum + excess(before) * excess(after),
+    0,
+  );
+  // Equal-sized moves every time leave nothing to correlate.
+  const clustering = spread > 1e-12 * variance ** 2 ? linked / spread : 0;
+  const chance = z975 / Math.sqrt(returns.length);
+  return {
+    window,
+    rolling,
+    calmest,
+    wildest,
+    now,
+    longRun: annualSd,
+    ratio: now / annualSd,
+    clustering,
+    chance,
+    clustered: clustering > chance,
   };
 }
 

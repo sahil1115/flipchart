@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle, TradingDate } from '../data/types';
 import {
+  autoregression,
   checkPrices,
   formatNumber,
   formatPercent,
@@ -15,6 +16,7 @@ import {
   tCritical,
   valueAtRisk,
   volatilityDrag,
+  volatilitySpells,
 } from './quant';
 import type { PeriodClose, PeriodReturn } from './quant';
 
@@ -347,6 +349,135 @@ describe('volatility drag', () => {
     expect(drag.compound).toBeCloseTo(1, 10);
     expect(drag.compoundYear).toBeCloseTo(drag.averageYear, 8);
     expect(drag.averageYear).toBeCloseTo(100 * (1.01 ** 252 - 1), 8);
+  });
+});
+
+/** A fixed irregular series with a wild spell in returns 20 to 31. */
+const spellSeries = Array.from(
+  { length: 60 },
+  (_, i) => ((((i * 37) % 23) - 11) / 5) * (i >= 20 && i < 32 ? 3 : 1),
+);
+
+describe('one return against the next, AR(1)', () => {
+  it('matches a NumPy least-squares fit with HC1 standard errors', () => {
+    const fit = autoregression(
+      returnStatistics(returnsOf(spellSeries), 'daily'),
+    )!;
+    expect(fit.n).toBe(59);
+    expect(fit.phi).toBeCloseTo(-0.45127604, 8);
+    expect(fit.intercept).toBeCloseTo(-0.12067717, 8);
+    expect(fit.standardError).toBeCloseTo(0.10782089, 8);
+    expect(fit.low).toBeCloseTo(-0.667184, 5);
+    expect(fit.high).toBeCloseTo(-0.235368, 5);
+    expect(fit.rSquared).toBeCloseTo(0.20367074, 8);
+    expect(fit.afterUp).toBeCloseTo(-0.91851852, 8);
+    expect(fit.afterDown).toBeCloseTo(0.91724138, 8);
+    expect(fit.verdict).toBe('reversal');
+    expect(fit.points[0]).toMatchObject({
+      date: '2024-01-02',
+      index: spellSeries[0],
+      stock: spellSeries[1],
+    });
+  });
+
+  it('sees no link in returns that do not depend on the last one', () => {
+    // Each block of four holds every pair of signs once, so φ is about zero.
+    const fit = autoregression(
+      returnStatistics(
+        returnsOf(Array.from({ length: 41 }, (_, i) => (i % 4 < 2 ? 1 : -1))),
+        'daily',
+      ),
+    )!;
+    expect(fit.phi).toBeCloseTo(0, 10);
+    expect(fit.verdict).toBe('no-link');
+  });
+
+  it('finds moves that carry on', () => {
+    const fit = autoregression(
+      returnStatistics(
+        returnsOf(Array.from({ length: 60 }, (_, i) => (i % 20 < 10 ? 1 : -1))),
+        'daily',
+      ),
+    )!;
+    expect(fit.phi).toBeGreaterThan(0.7);
+    expect(fit.verdict).toBe('momentum');
+  });
+
+  it('never pairs returns across a missing period', () => {
+    const months = Array.from({ length: 30 }, (_, i) => i)
+      .filter((i) => i !== 10)
+      .map((i) => {
+        const key = `${2020 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`;
+        return {
+          key,
+          date: `${key}-28` as TradingDate,
+          value: i % 3,
+        };
+      });
+    const fit = autoregression(returnStatistics(months, 'monthly'))!;
+    // 29 returns make 28 neighbours, one of them across the gap.
+    expect(fit.n).toBe(27);
+    expect(fit.points.some((point) => point.key === '2020-12')).toBe(false);
+    expect(fit.points.some((point) => point.key === '2021-01')).toBe(true);
+  });
+
+  it('gives nothing for a price that never moved', () => {
+    const stats = returnStatistics(returnsOf(Array(30).fill(0)), 'daily');
+    expect(autoregression(stats)).toBeNull();
+    expect(volatilitySpells(stats)).toBeNull();
+  });
+});
+
+describe('volatility spells, GARCH', () => {
+  it('matches NumPy for the rolling, EWMA and long-run volatility', () => {
+    const spells = volatilitySpells(
+      returnStatistics(returnsOf(spellSeries), 'daily'),
+    )!;
+    expect(spells.window).toBe(21);
+    expect(spells.rolling).toHaveLength(40);
+    expect(spells.now).toBeCloseTo(28.79307973, 7);
+    expect(spells.longRun).toBeCloseTo(34.59764732, 7);
+    expect(spells.ratio).toBeCloseTo(28.79307973 / 34.59764732, 8);
+    expect(spells.calmest!.value).toBeCloseTo(21.23016722, 7);
+    expect(spells.calmest).toBe(spells.rolling[37]);
+    expect(spells.wildest!.value).toBeCloseTo(52.10036468, 7);
+    expect(spells.wildest).toBe(spells.rolling[13]);
+    // The first window ends on the 21st return.
+    expect(spells.rolling[0]!.date).toBe('2024-01-21');
+    expect(spells.clustering).toBeCloseTo(0.03451394, 8);
+    expect(spells.chance).toBeCloseTo(0.25303026, 8);
+    expect(spells.clustered).toBe(false);
+  });
+
+  it('sees a calm spell followed by a wild one', () => {
+    const spells = volatilitySpells(
+      returnStatistics(
+        returnsOf(
+          Array.from(
+            { length: 40 },
+            (_, i) => (i % 2 ? -1 : 1) * (i < 20 ? 1 : 3),
+          ),
+        ),
+        'daily',
+      ),
+    )!;
+    // ε² is 1 then 9 around a variance of 5: 38 neighbours agree (+16) and
+    // one does not (−16), over 40 × 16.
+    expect(spells.clustering).toBeCloseTo(592 / 640, 10);
+    expect(spells.clustered).toBe(true);
+    // EWMA from 5: the 1s decay it for 20 days, then the 9s raise it.
+    const calm = 1 + 4 * 0.94 ** 20;
+    const now = 9 + (calm - 9) * 0.94 ** 20;
+    expect(spells.now).toBeCloseTo(Math.sqrt(252 * now), 10);
+  });
+
+  it('has no chart when the history is shorter than the window', () => {
+    const spells = volatilitySpells(
+      returnStatistics(returnsOf(spellSeries.slice(0, 20)), 'daily'),
+    )!;
+    expect(spells.rolling).toEqual([]);
+    expect(spells.wildest).toBeNull();
+    expect(spells.now).toBeGreaterThan(0);
   });
 });
 

@@ -179,6 +179,8 @@ test('loads a stock with its index and works out each formula', async ({
     'interval',
     'drag',
     'risk',
+    'autoregression',
+    'garch',
     'distribution',
   ])
     await expect(page.getByTestId(`quant-${id}`)).toBeVisible();
@@ -242,6 +244,47 @@ test('loads a stock with its index and works out each formula', async ({
   expect(riskBox.y).toBeCloseTo(dragBox.y, 0);
   expect(riskBox.x + riskBox.width).toBeCloseTo(interval.x + interval.width, 0);
 
+  // AR(1): each day against the next, with a range around φ.
+  const ar = page.getByTestId('quant-autoregression');
+  await expect(ar).toContainText('Does yesterday predict today?');
+  await expect(ar.locator('.quant-figure')).toHaveText(
+    /^φ −?0\.\d{3} 95% range −?\d\.\d{3} to −?\d\.\d{3}$/,
+  );
+  await expect(page.getByTestId('quant-ar-verdict')).toHaveText(
+    /^The (range includes zero|whole range is (above|below) zero)/,
+  );
+  const returns = Number(
+    (await subject(page).innerText())
+      .match(/([\d,]+) daily returns/)![1]!
+      .replace(',', ''),
+  );
+  await expect(ar.locator('svg circle')).toHaveCount(returns - 1);
+
+  // GARCH: rolling volatility against the whole history, read by pointing.
+  const garch = page.getByTestId('quant-garch');
+  await expect(garch.locator('.quant-figure')).toHaveText(
+    /^\d+\.\d% volatility a year now, \d+\.\d% over the whole history$/,
+  );
+  await expect(garch).toContainText('ω, α, β (set, not fitted)0, 0.06, 0.94');
+  await expect(garch.locator('path.quant-volatility')).toHaveCount(1);
+  const readout = garch.locator('.quant-readout');
+  await expect(readout).toContainText('The 21 days to 14 Jan 2025 swung at');
+  await garch.locator('svg').hover({ position: { x: 60, y: 100 } });
+  await expect(readout).toContainText('2020 swung at');
+
+  // The two fill their own row, below Value at Risk.
+  const arBox = await box('autoregression');
+  const garchBox = await box('garch');
+  expect(arBox.x).toBeCloseTo(expected.x, 0);
+  // Pointing at the chart scrolled the page, so this row is measured again.
+  const above = await box('risk');
+  expect(arBox.y).toBeGreaterThan(above.y + above.height);
+  expect(garchBox.y).toBeCloseTo(arBox.y, 0);
+  expect(garchBox.x + garchBox.width).toBeCloseTo(
+    interval.x + interval.width,
+    0,
+  );
+
   // The stock moves exactly twice as much as the index every day.
   const indexCard = page.getByTestId('quant-index');
   await expect(indexCard).toContainText('AAPL against S&P 500 (SPY)');
@@ -273,6 +316,12 @@ test('loads a stock with its index and works out each formula', async ({
   await expect(
     page.getByTestId('quant-risk').locator('.quant-figure'),
   ).toContainText('or worse, 1 month in 20');
+  await expect(page.getByTestId('quant-autoregression')).toContainText(
+    'Does last month predict this month?',
+  );
+  await expect(page.getByTestId('quant-garch')).toContainText(
+    'The 12 months to 31 Dec 2024 swung at',
+  );
   // Monthly returns: 2020-01 to 2024-12, the unfinished month left out.
   await expect(subject(page)).toContainText('60 monthly returns');
   await expect(subject(page)).toContainText('31 Dec 2024');

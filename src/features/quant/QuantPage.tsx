@@ -16,7 +16,9 @@ import {
 } from '../../providers/yahoo-finance';
 import type { YahooMarket } from '../../providers/yahoo-finance';
 import {
+  autoregression,
   checkPrices,
+  ewmaLambda,
   formatNumber,
   glitchFactor,
   formatPercent,
@@ -32,6 +34,7 @@ import {
   returnStatistics,
   valueAtRisk,
   volatilityDrag,
+  volatilitySpells,
 } from '../../quant/quant';
 import type {
   PriceCheck,
@@ -46,6 +49,7 @@ import {
   ReturnHistogram,
   ReturnScatter,
   TailDots,
+  VolatilityLine,
 } from './QuantCharts';
 
 type Market = YahooMarket;
@@ -107,10 +111,11 @@ export function QuantPage({
         <div>
           <h2 id="quant-title">Quant analysis</h2>
           <p className="small">
-            Eight formulas from quant finance, worked out on one stock&apos;s
+            Ten formulas from quant finance, worked out on one stock&apos;s
             returns: expected value, variance, a confidence interval, Itô&apos;s
-            lemma, Value at Risk, the normal curve, correlation and least
-            squares. Choose a stock here; it is separate from the Chart tab.
+            lemma, Value at Risk, AR(1), GARCH, the normal curve, correlation
+            and least squares. Choose a stock here; it is separate from the
+            Chart tab.
           </p>
         </div>
         <button onClick={onBack}>Back to chart</button>
@@ -354,6 +359,8 @@ function QuantResults({ dataset }: { dataset: Dataset }) {
                 noun={noun}
                 currency={dataset.metadata.listing.currency ?? null}
               />
+              <AutoregressionCard stats={stats} noun={noun} />
+              <SpellsCard stats={stats} noun={noun} />
               <DistributionCard stats={stats} noun={noun} period={period} />
               <IndexCard
                 symbol={symbol}
@@ -376,9 +383,11 @@ function QuantResults({ dataset }: { dataset: Dataset }) {
               volatility); they are not compounded, except on the Itô&apos;s
               lemma card, which compounds to show the difference. Value at Risk
               reads the 1-in-20 and 1-in-100 returns off the history,
-              interpolating between neighbours. The unfinished current {noun[0]}{' '}
-              is left out. Past statistics describe this history only; they are
-              not forecasts and not financial advice.
+              interpolating between neighbours. The AR(1) range allows for
+              volatility that changes over time, and the GARCH card sets its
+              weights (0.06 and 0.94) rather than fitting them. The unfinished
+              current {noun[0]} is left out. Past statistics describe this
+              history only; they are not forecasts and not financial advice.
             </p>
           </>
         )
@@ -413,6 +422,7 @@ function Card({
   children,
   wide = false,
   double = false,
+  solo = false,
 }: {
   id: string;
   tag: string;
@@ -423,10 +433,12 @@ function Card({
   wide?: boolean;
   /** Two columns of the grid (the whole row when there are two or fewer). */
   double?: boolean;
+  /** One column of three, but the whole row of two, where it has no partner. */
+  solo?: boolean;
 }) {
   return (
     <article
-      className={`quant-card${wide ? ' wide' : double ? ' double' : ''}`}
+      className={`quant-card${wide ? ' wide' : double ? ' double' : solo ? ' solo' : ''}`}
       aria-labelledby={`${id}-title`}
       data-testid={`quant-${id}`}
     >
@@ -780,6 +792,187 @@ function RiskCard({
   );
 }
 
+/** "Yesterday" and "today" for each return period. */
+const thenNow: Record<ReturnPeriod, [string, string]> = {
+  daily: ['yesterday', 'today'],
+  weekly: ['last week', 'this week'],
+  monthly: ['last month', 'this month'],
+};
+
+function AutoregressionCard({
+  stats,
+  noun,
+}: {
+  stats: ReturnStatistics;
+  noun: [string, string];
+}) {
+  const fit = useMemo(() => autoregression(stats), [stats]);
+  const [then, now] = thenNow[stats.period];
+  const average = (value: number | null) =>
+    value === null ? '–' : formatPercent(value, 3);
+  const explained = fit && formatPercent(100 * fit.rSquared, 1, false);
+  return (
+    <Card
+      id="autoregression"
+      tag="AR(1)"
+      title={`Does ${then} predict ${now}?`}
+      solo
+      formula={
+        <>
+          <i>r</i>
+          <sub>t</sub> = <i>c</i> + φ <i>r</i>
+          <sub>t−1</sub> + ε<sub>t</sub>
+        </>
+      }
+    >
+      {!fit ? (
+        <p className="small" role="status">
+          Too few {noun[1]} in a row moved to compare each with the one before.
+        </p>
+      ) : (
+        <>
+          <p className="quant-figure">
+            φ {formatNumber(fit.phi, 3)}
+            <span>
+              {' '}
+              95% range {formatNumber(fit.low, 3)} to{' '}
+              {formatNumber(fit.high, 3)}
+            </span>
+          </p>
+          <div className="quant-duo">
+            <ReturnScatter
+              fit={{
+                n: fit.n,
+                alpha: fit.intercept,
+                beta: fit.phi,
+                points: fit.points,
+              }}
+              yTitle={`The next ${noun[0]}`}
+              xTitle={`One ${noun[0]}`}
+              shape={0.68}
+            />
+            <Facts
+              rows={[
+                [`Pairs of ${noun[1]}`, count(fit.n)],
+                ['c, the intercept', formatPercent(fit.intercept, 3)],
+                ['R², share explained', explained],
+                [`Average after an up ${noun[0]}`, average(fit.afterUp)],
+                [`Average after a down ${noun[0]}`, average(fit.afterDown)],
+              ]}
+            />
+          </div>
+          <p className="quant-explain" data-testid="quant-ar-verdict">
+            {
+              {
+                'no-link': `The range includes zero: over this history ${then} says nothing reliable about ${now}. That is the usual answer for a widely traded stock.`,
+                momentum: `The whole range is above zero: moves tended to carry on into the next ${noun[0]}. The link explains ${explained} of the next ${noun[0]}'s swings, and it may not last.`,
+                reversal: `The whole range is below zero: moves tended to be partly undone the next ${noun[0]}. The link explains ${explained} of the next ${noun[0]}'s swings, and it may not last.`,
+              }[fit.verdict]
+            }
+          </p>
+          <p className="quant-explain">
+            φ is the share of one {noun[0]}&apos;s move that shows up in the
+            next. A flat line through the dots means none of it does.
+          </p>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function SpellsCard({
+  stats,
+  noun,
+}: {
+  stats: ReturnStatistics;
+  noun: [string, string];
+}) {
+  const spells = useMemo(() => volatilitySpells(stats), [stats]);
+  const percent = (value: number) => formatPercent(value, 1, false);
+  const point = (item: { date: string; value: number } | null) =>
+    item ? `${percent(item.value)} · to ${dateText(item.date)}` : '–';
+  // Two windows are the least that make a line.
+  const drawn = spells !== null && spells.rolling.length > 1;
+  return (
+    <Card
+      id="garch"
+      tag="GARCH(1,1)"
+      title="Calm spells and wild spells"
+      double
+      formula={
+        <>
+          σ²<sub>t</sub> = ω + α ε²<sub>t−1</sub> + β σ²<sub>t−1</sub>
+        </>
+      }
+    >
+      {!spells ? (
+        <p className="small" role="status">
+          The price did not move over this history, so there is no volatility to
+          follow.
+        </p>
+      ) : (
+        <>
+          <p className="quant-figure">
+            {percent(spells.now)}
+            <span>
+              {' '}
+              volatility a year now, {percent(spells.longRun)} over the whole
+              history
+            </span>
+          </p>
+          {drawn ? (
+            <VolatilityLine spells={spells} noun={noun} />
+          ) : (
+            <p className="small" role="status">
+              The chart needs at least {spells.window + 1} {noun[1]}.
+            </p>
+          )}
+          <div className="quant-below">
+            <Facts
+              rows={[
+                ['Now ÷ whole history', `${formatNumber(spells.ratio)}×`],
+                [
+                  `Last ${spells.window} ${noun[1]}`,
+                  drawn ? percent(spells.rolling.at(-1)!.value) : '–',
+                ],
+                [`Calmest ${spells.window} ${noun[1]}`, point(spells.calmest)],
+                [`Wildest ${spells.window} ${noun[1]}`, point(spells.wildest)],
+                [
+                  'ε² against the next ε²',
+                  `${formatNumber(spells.clustering)} (chance: ±${formatNumber(spells.chance)})`,
+                ],
+                [
+                  'ω, α, β (set, not fitted)',
+                  `0, ${formatNumber(1 - ewmaLambda)}, ${formatNumber(ewmaLambda)}`,
+                ],
+              ]}
+            />
+            <div>
+              <p className="quant-explain" data-testid="quant-garch-verdict">
+                {spells.clustered
+                  ? `Big moves came in spells: a large ${noun[0]}, up or down, tended to be followed by another.`
+                  : `No clear spells here: the size of one ${noun[0]}'s move said little about the size of the next.`}{' '}
+                {spells.ratio > 1.1
+                  ? 'Recent swings are larger than usual for this stock.'
+                  : spells.ratio < 0.9
+                    ? 'Recent swings are smaller than usual for this stock.'
+                    : 'Recent swings are about the usual size for this stock.'}
+              </p>
+              <p className="quant-explain">
+                &ldquo;Now&rdquo; is the simplest GARCH, an average that
+                forgets: each {noun[0]} keeps 94% of the last variance and takes
+                6% from the newest squared shock, ε, the distance from the
+                average return. It gives the size of the swings, not their
+                direction.
+              </p>
+            </div>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
 function DistributionCard({
   stats,
   noun,
@@ -892,7 +1085,11 @@ function IndexCard({
     </p>
   ) : (
     <div className="quant-split">
-      <ReturnScatter fit={fit} stockLabel={symbol} indexLabel={index!.ticker} />
+      <ReturnScatter
+        fit={fit}
+        yTitle={`${symbol} return`}
+        xTitle={`${index!.ticker} return`}
+      />
       <div className="quant-pair">
         <section aria-labelledby="quant-correlation-title">
           <p className="quant-tag">Correlation</p>

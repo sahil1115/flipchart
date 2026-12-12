@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent, RefObject } from 'react';
 import { formatNumber, formatPercent, normalDensity } from '../../quant/quant';
 import type {
@@ -7,6 +7,7 @@ import type {
   Regression,
   ReturnStatistics,
   RiskLevel,
+  VolatilitySpells,
 } from '../../quant/quant';
 
 /** The element's width, clamped, so SVG text stays the same size on phones. */
@@ -171,18 +172,22 @@ export function ReturnHistogram({
   );
 }
 
-/** Stock returns against index returns with the least-squares line. */
+/** Pairs of returns (`index` across, `stock` up) with the least-squares line. */
 export function ReturnScatter({
   fit,
-  stockLabel,
-  indexLabel,
+  yTitle,
+  xTitle,
+  shape = 0.82,
 }: {
-  fit: Regression;
-  stockLabel: string;
-  indexLabel: string;
+  fit: Pick<Regression, 'n' | 'alpha' | 'beta' | 'points'>;
+  yTitle: string;
+  xTitle: string;
+  /** Height as a share of the width. */
+  shape?: number;
 }) {
+  const clip = useId();
   const [host, width] = useWidth(520);
-  const height = Math.round(Math.min(420, width * 0.82));
+  const height = Math.round(Math.min(420, width * shape));
   const margin = { left: 48, right: 12, top: 12, bottom: 40 };
   const plotWidth = width - margin.left - margin.right;
   const plotHeight = height - margin.top - margin.bottom;
@@ -218,10 +223,10 @@ export function ReturnScatter({
         height={height}
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`Scatter of ${fit.n} pairs of returns: ${stockLabel} against ${indexLabel}, with the least-squares line of slope ${formatNumber(fit.beta)}.`}
+        aria-label={`Scatter of ${fit.n} pairs of returns: ${yTitle} against ${xTitle}, with the least-squares line of slope ${formatNumber(fit.beta)}.`}
       >
         <defs>
-          <clipPath id="quant-scatter-clip">
+          <clipPath id={clip}>
             <rect
               x={margin.left}
               y={margin.top}
@@ -286,7 +291,7 @@ export function ReturnScatter({
         </g>
         <line
           className="quant-fit"
-          clipPath="url(#quant-scatter-clip)"
+          clipPath={`url(#${clip})`}
           x1={x(-xReach)}
           y1={y(lineAt(-xReach))}
           x2={x(xReach)}
@@ -298,14 +303,14 @@ export function ReturnScatter({
           y={height - 4}
           textAnchor="middle"
         >
-          {indexLabel} return
+          {xTitle}
         </text>
         <text
           className="quant-axis-title"
           transform={`translate(12 ${margin.top + plotHeight / 2}) rotate(-90)`}
           textAnchor="middle"
         >
-          {stockLabel} return
+          {yTitle}
         </text>
       </svg>
       {outside > 0 && (
@@ -638,6 +643,126 @@ export function GrowthLines({
       </p>
       <p className="quant-readout small" aria-live="polite">
         {`${hover === null ? 'At the end' : shortDate(returns[shown - 1]!.date)}, 100 had become ${label(actual[shown]!)}, against ${label(steady[shown]!)} at the average.`}
+      </p>
+    </div>
+  );
+}
+
+/** Rolling volatility through the history, against its long-run level. */
+export function VolatilityLine({
+  spells,
+  noun,
+}: {
+  spells: VolatilitySpells;
+  noun: [string, string];
+}) {
+  const [host, width] = useWidth(1000);
+  const height = width < 420 ? 200 : width < 700 ? 260 : 320;
+  const margin = { left: 44, right: 12, top: 12, bottom: 28 };
+  const plotWidth = width - margin.left - margin.right;
+  const plotHeight = height - margin.top - margin.bottom;
+  const { rolling, longRun, window: size } = spells;
+  const last = rolling.length - 1;
+  const highest = Math.max(longRun, ...rolling.map((point) => point.value));
+  const ticks = niceTicks(0, highest, 4);
+  const step = ticks.length > 1 ? ticks[1]! - ticks[0]! : 1;
+  const top = Math.max(highest * 1.05, ticks.at(-1)!);
+  const x = (index: number) =>
+    margin.left + (index / Math.max(1, last)) * plotWidth;
+  const y = (value: number) => margin.top + (1 - value / top) * plotHeight;
+  const path = rolling
+    .map(
+      (point, index) =>
+        `${index ? 'L' : 'M'}${x(index).toFixed(1)},${y(point.value).toFixed(1)}`,
+    )
+    .join(' ');
+  const [hover, setHover] = useState<number | null>(null);
+  const pick = (event: PointerEvent<SVGSVGElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const position = ((event.clientX - box.left) / box.width) * width;
+    const index = Math.round(((position - margin.left) / plotWidth) * last);
+    setHover(Math.max(0, Math.min(last, index)));
+  };
+  const percent = (value: number) => formatPercent(value, 1, false);
+  const shown = rolling[hover ?? last]!;
+  return (
+    <div className="quant-chart" ref={host}>
+      <svg
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={`Volatility a year over each run of ${size} ${noun[1]}: between ${percent(spells.calmest!.value)} and ${percent(spells.wildest!.value)}, against ${percent(longRun)} over the whole history.`}
+        onPointerMove={pick}
+        onPointerDown={pick}
+        onPointerLeave={() => setHover(null)}
+      >
+        {ticks.map((tick) => (
+          <g key={tick} className="quant-grid-line">
+            <line
+              x1={margin.left}
+              x2={width - margin.right}
+              y1={y(tick)}
+              y2={y(tick)}
+            />
+            <text x={margin.left - 6} y={y(tick)} dy="0.32em" textAnchor="end">
+              {tickLabel(tick, step)}
+            </text>
+          </g>
+        ))}
+        <path className="quant-growth quant-volatility" d={path} />
+        <line
+          className="quant-normal"
+          x1={margin.left}
+          x2={width - margin.right}
+          y1={y(longRun)}
+          y2={y(longRun)}
+        />
+        {hover !== null && (
+          <g>
+            <line
+              className="quant-zero"
+              x1={x(hover)}
+              x2={x(hover)}
+              y1={margin.top}
+              y2={margin.top + plotHeight}
+            />
+            <circle
+              className="quant-mean"
+              cx={x(hover)}
+              cy={y(shown.value)}
+              r={4}
+            />
+          </g>
+        )}
+        <text
+          className="quant-tick"
+          x={margin.left}
+          y={height - 8}
+          textAnchor="start"
+        >
+          {shortDate(rolling[0]!.date, false)}
+        </text>
+        <text
+          className="quant-tick"
+          x={width - margin.right}
+          y={height - 8}
+          textAnchor="end"
+        >
+          {shortDate(rolling[last]!.date, false)}
+        </text>
+      </svg>
+      <p className="quant-legend small">
+        <span className="quant-legend-item">
+          <span className="quant-key line" aria-hidden="true" /> Each run of{' '}
+          {size} {noun[1]}
+        </span>
+        <span className="quant-legend-item">
+          <span className="quant-key curve" aria-hidden="true" /> Whole history
+        </span>
+      </p>
+      <p className="quant-readout small" aria-live="polite">
+        {`The ${size} ${noun[1]} to ${shortDate(shown.date)} swung at ${percent(shown.value)} a year, against ${percent(longRun)} over the whole history.`}
       </p>
     </div>
   );
