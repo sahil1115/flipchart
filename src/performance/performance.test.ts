@@ -7,6 +7,7 @@ import { lineColors, performanceLayout } from './layout';
 import {
   benchmarks,
   comparePerformance,
+  datasetCloses,
   formatChange,
   monthsBefore,
   PerformanceHistoryError,
@@ -123,6 +124,99 @@ describe('comparing performance', () => {
     ).toHaveLength(1);
   });
 
+  it('compares markets with different holidays by carrying each last close', () => {
+    const dates = weekdays(80);
+    // Tokyo shut on two days New York traded, and one day ahead at the end.
+    const shut = new Set([dates[70], dates[75]]);
+    const tokyo = new Map(
+      [
+        ...dates.filter((date) => !shut.has(date)),
+        '2026-10-29' as TradingDate,
+      ].map((date, index) => [date, 200 + index] as const),
+    );
+    const across = comparePerformance(
+      [
+        series('AAPL', (i) => 100 + i, dates),
+        { symbol: '7203.T', closes: tokyo },
+      ],
+      '1M',
+      null,
+      true,
+    );
+    expect(across.skipped).toEqual([]);
+    expect(across.dates.at(-1)).toBe('2026-10-29');
+    expect(across.dates).toContain(dates[70]);
+    const apple = across.stocks[0]!;
+    const toyota = across.stocks[1]!;
+    // New York has no close on the 29th, so its 28th close carries over.
+    expect(apple.changes.at(-1)).toBe(apple.changes.at(-2));
+    // On the day Tokyo was shut, its previous close is used.
+    const shutAt = across.dates.indexOf(dates[70]!);
+    expect(toyota.changes[shutAt]).toBe(toyota.changes[shutAt - 1]);
+    expect(apple.changes[0]).toBe(0);
+    expect(toyota.changes[0]).toBe(0);
+    // Within one market the same stocks share too few days to line up.
+    const shared = comparePerformance(
+      [
+        series('AAPL', (i) => 100 + i, dates),
+        { symbol: '7203.T', closes: tokyo },
+      ],
+      '1M',
+      null,
+    );
+    expect(shared.skipped.map((item) => item.symbol)).toEqual(['AAPL']);
+  });
+
+  it('leaves out a stock more than a week behind the others across markets', () => {
+    const result = comparePerformance(
+      [
+        series('OK', (i) => 100 + i),
+        series('DAYS', (i) => 100 + i, weekdays(300, '2026-10-23')),
+        series('WEEKS', (i) => 100 + i, weekdays(300, '2026-10-14')),
+      ],
+      '3M',
+      null,
+      true,
+    );
+    expect(result.stocks.map((line) => line.symbol)).toEqual(['OK', 'DAYS']);
+    expect(result.skipped).toEqual([
+      {
+        symbol: 'WEEKS',
+        reason: 'its latest close is 2026-10-14, over a week before 2026-10-28',
+      },
+    ]);
+  });
+
+  it("reads a saved stock's finished daily closes", () => {
+    const candle = (time: string, close: number, incomplete?: boolean) => ({
+      time: time as TradingDate,
+      open: close,
+      high: close,
+      low: close,
+      close,
+      volume: null,
+      ...(incomplete ? { incomplete } : {}),
+    });
+    const dataset = {
+      candles: [
+        candle('2026-10-27', 10),
+        candle('2026-10-28', 0),
+        candle('2026-10-29', 11),
+        candle('2026-10-30', 12, true),
+      ],
+      metadata: { interval: 'daily', listing: { symbol: 'RELIANCE.NS' } },
+    } as unknown as Parameters<typeof datasetCloses>[0];
+    expect(datasetCloses(dataset)).toEqual({
+      symbol: 'RELIANCE.NS',
+      closes: new Map([
+        ['2026-10-27', 10],
+        ['2026-10-29', 11],
+      ]),
+    });
+    dataset.metadata.interval = 'weekly';
+    expect(datasetCloses(dataset).closes.size).toBe(0);
+  });
+
   it('explains when there is nothing to compare', () => {
     expect(() => comparePerformance([], '1M', null)).toThrow(
       PerformanceHistoryError,
@@ -167,6 +261,26 @@ describe('chart layout', () => {
     expect(plot.lines[0]!.label.text).toMatch(/^A \+/);
     const dark = performanceLayout(result, 780, 440, 'dark');
     expect(dark.lines[0]!.color).toBe(lineColors.dark[0]);
+  });
+
+  it('widens the label column for long tickers, up to a third of the chart', () => {
+    expect(performanceLayout(result, 780, 440, 'light').right).toBe(780 - 104);
+    const long = comparePerformance(
+      [
+        series('RELIANCE.NS', (i) => 100 + i),
+        series('AAPL', (i) => 100 - i / 10),
+      ],
+      '3M',
+      null,
+    );
+    const plot = performanceLayout(long, 780, 440, 'light');
+    const text = plot.lines[0]!.label.text;
+    expect(text).toMatch(/^RELIANCE\.NS \+\d+\.\d%$/);
+    expect(plot.right + 18 + text.length * 7.2).toBeLessThanOrEqual(780);
+    const small = { left: 44, right: 64, top: 16, bottom: 32 };
+    expect(performanceLayout(long, 300, 360, 'light', small, false).right).toBe(
+      200,
+    );
   });
 
   it('keeps end labels apart and drops values on narrow charts', () => {

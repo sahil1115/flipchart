@@ -12,7 +12,9 @@ import {
 } from '../storage/provider-credential';
 import { alphaListing } from '../../tests/fixtures/alpha-vantage';
 import {
+  readAutoPrices,
   readWatchlist,
+  writeAutoPrices,
   writeWatchlist,
   validateWatchlist,
 } from '../storage/watchlist';
@@ -113,6 +115,15 @@ it('falls back for corrupt preferences and denied storage without blocking sessi
   });
   expect(writeDashboard(defaultDashboard())).toBe(false);
   expect(writeWatchlist([])).toBe(false);
+  expect(writeAutoPrices(false)).toBe(false);
+});
+it('gets prices for saved stocks unless that was turned off', () => {
+  vi.restoreAllMocks();
+  expect(readAutoPrices()).toBe(true);
+  expect(writeAutoPrices(false)).toBe(true);
+  expect(readAutoPrices()).toBe(false);
+  writeAutoPrices(true);
+  expect(readAutoPrices()).toBe(true);
 });
 
 it('keeps saved preferences from before the drawdown indicator existed', () => {

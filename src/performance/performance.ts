@@ -1,4 +1,4 @@
-import type { TradingDate } from '../data/types';
+import type { Dataset, TradingDate } from '../data/types';
 import type { CloseSeries } from '../correlation/history';
 import type { MarketId } from '../correlation/markets';
 import { drawdown } from '../indicators/core';
@@ -79,16 +79,24 @@ const addDays = (date: string, days: number) => {
 const sortedDates = (closes: Map<TradingDate, number>) =>
   [...closes.keys()].sort();
 
+/** How far a stock's latest close may trail the newest one across markets. */
+const acrossMarketsLag = 7;
+
 /**
  * Percent change of each stock (and the benchmark) from the start of the
  * period, on the sessions every included series traded. Prices are never
  * filled in. A stock without a close on the latest date, or whose history
  * starts after the period begins, is left out with a reason.
+ *
+ * Across markets, whose holidays and time zones differ, every session any of
+ * them traded is used instead, and a stock keeps its last close on days its
+ * market was shut. Its latest close may then be up to a week old.
  */
 export function comparePerformance(
   series: CloseSeries[],
   period: PerformancePeriod,
   benchmarkSymbol: string | null,
+  acrossMarkets = false,
 ): PerformanceResult {
   if (!series.length)
     throw new PerformanceHistoryError('No price history loaded.');
@@ -96,13 +104,15 @@ export function comparePerformance(
     .map((item) => sortedDates(item.closes).at(-1) ?? '')
     .reduce((latest, date) => (date > latest ? date : latest), '');
   const start = monthsBefore(end as TradingDate, periodMonths[period]);
+  const oldest = addDays(end, -acrossMarketsLag);
   const skipped: PerformanceResult['skipped'] = [];
   const included = series.filter((item) => {
     const dates = sortedDates(item.closes);
-    if (dates.at(-1) !== end) {
+    const latest = dates.at(-1);
+    if (acrossMarkets ? !latest || latest < oldest : latest !== end) {
       skipped.push({
         symbol: item.symbol,
-        reason: `its latest close is ${dates.at(-1) ?? 'missing'}, not ${end}`,
+        reason: `its latest close is ${latest ?? 'missing'}, ${acrossMarkets ? 'over a week before' : 'not'} ${end}`,
       });
       return false;
     }
@@ -121,15 +131,31 @@ export function comparePerformance(
     throw new PerformanceHistoryError(
       'No stock had enough history for this period.',
     );
-  const dates = sortedDates(included[0]!.closes).filter(
-    (date) => date >= start && included.every((item) => item.closes.has(date)),
-  );
+  // Across markets the line starts once every stock has a price.
+  const begin = included
+    .map((item) => sortedDates(item.closes)[0]!)
+    .reduce((latest, date) => (date > latest ? date : latest), start);
+  const dates = acrossMarkets
+    ? [...new Set(included.flatMap((item) => [...item.closes.keys()]))]
+        .filter((date) => date >= begin)
+        .sort()
+    : sortedDates(included[0]!.closes).filter(
+        (date) =>
+          date >= start && included.every((item) => item.closes.has(date)),
+      );
   if (dates.length < 2)
     throw new PerformanceHistoryError(
       'Fewer than two shared trading days in this period.',
     );
   const line = (item: CloseSeries): PerformanceLine => {
-    const closes = dates.map((date) => item.closes.get(date)!);
+    // The last close on or before each date: the date's own close when the
+    // stock traded that day, which is always the case within one market.
+    const own = sortedDates(item.closes);
+    let at = -1;
+    const closes = dates.map((date) => {
+      while (at + 1 < own.length && own[at + 1]! <= date) at++;
+      return item.closes.get(own[at]!)!;
+    });
     const base = closes[0]!;
     const changes = closes.map((close) => 100 * (close / base - 1));
     return {
@@ -150,6 +176,23 @@ export function comparePerformance(
     stocks: stocks.map(line),
     benchmark: benchmark ? line(benchmark) : null,
     skipped,
+  };
+}
+
+/** A saved stock's finished daily closes, for comparing it with others. */
+export function datasetCloses({ candles, metadata }: Dataset): CloseSeries {
+  return {
+    symbol: metadata.listing.symbol,
+    closes: new Map(
+      metadata.interval === 'daily'
+        ? candles
+            .filter(
+              (bar) =>
+                !bar.incomplete && Number.isFinite(bar.close) && bar.close > 0,
+            )
+            .map((bar) => [bar.time, bar.close])
+        : [],
+    ),
   };
 }
 

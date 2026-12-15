@@ -99,7 +99,11 @@ for (const width of [375, 1440]) {
       fullPage: true,
     });
     await page.reload();
-    expect(calls).toBe(2);
+    // The stock was saved above, so the home page asks for its price, once.
+    await expect(
+      page.getByRole('region', { name: 'Your stocks' }),
+    ).toContainText(/No new price for FIXTURE\.NS/);
+    expect(calls).toBe(3);
     await page.getByRole('button', { name: /Connect Provider/ }).click();
     await page.getByRole('radio', { name: 'Yahoo Finance' }).check();
     await expect(

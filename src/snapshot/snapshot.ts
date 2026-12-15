@@ -43,6 +43,38 @@ const monthsBefore = (date: string, months: number) => {
   return same < last ? same : last;
 };
 
+export interface LatestChange {
+  close: number;
+  date: TradingDate;
+  /** Against the previous bar's close; null when there is none. */
+  change: number | null;
+  percent: number | null;
+}
+/** The newest bar's close, a session still in progress included. */
+export function latestChange({ candles }: Dataset): LatestChange {
+  const latest = candles.at(-1)!;
+  const previous = candles.at(-2);
+  const change = previous ? latest.close - previous.close : null;
+  return {
+    close: latest.close,
+    date: latest.time,
+    change,
+    percent:
+      change !== null && previous && previous.close !== 0
+        ? (change / previous.close) * 100
+        : null,
+  };
+}
+
+/** Finished daily closes over the year to the latest one, oldest first. */
+export function yearCloses(dataset: Dataset): number[] {
+  const bars = finishedBars(dataset);
+  const latest = bars.at(-1);
+  if (!latest) return [];
+  const start = monthsBefore(latest.time, 12);
+  return bars.filter((bar) => bar.time >= start).map((bar) => bar.close);
+}
+
 const spans = [
   ['1W', '1 week', (date: string) => addDays(date, -7)],
   ['1M', '1 month', (date: string) => monthsBefore(date, 1)],

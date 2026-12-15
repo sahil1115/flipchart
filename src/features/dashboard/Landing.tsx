@@ -1,8 +1,12 @@
+import { useState } from 'react';
+import type { ComponentProps } from 'react';
 import { GlassPanel } from '../../components/GlassPanel';
 import { SymbolSearch } from '../../components/SymbolSearch';
 import type { HeatmapPalette } from '../../correlation/heatmap';
 import type { Listing } from '../../data/types';
 import { hostedPreview } from '../../sample/preview';
+import { StockBoard } from './StockBoard';
+import type { RemovedStock } from './StockBoard';
 import { ToolGallery } from './ToolGallery';
 import type { ToolPage } from './ToolGallery';
 export function Landing({
@@ -13,6 +17,7 @@ export function Landing({
   search,
   cancelSearch,
   onChoose,
+  board,
   palette = 'blue-orange',
   dark = false,
 }: {
@@ -23,11 +28,30 @@ export function Landing({
   search: (query: string) => Promise<Listing[]>;
   cancelSearch: () => void;
   onChoose: (listing: Listing) => void;
+  board: Omit<
+    ComponentProps<typeof StockBoard>,
+    'search' | 'cancelSearch' | 'onChart' | 'removed' | 'onRemoved'
+  >;
   palette?: HeatmapPalette;
   dark?: boolean;
 }) {
+  // Kept here: the board moves on the page when its last stock is removed.
+  const [removed, setRemoved] = useState<RemovedStock | null>(null);
+  const stocks = (
+    <StockBoard
+      {...board}
+      removed={removed}
+      onRemoved={setRemoved}
+      search={search}
+      cancelSearch={cancelSearch}
+      onChart={onChoose}
+    />
+  );
+  // Someone with saved stocks came for them; a first visit starts by charting.
+  const returning = board.watchlist.entries.length > 0;
   return (
     <>
+      {returning && stocks}
       <GlassPanel className="welcome-panel">
         <div className="welcome-copy">
           <span className="badge">
@@ -95,6 +119,7 @@ export function Landing({
           </div>
         </div>
       </GlassPanel>
+      {!returning && stocks}
       <ToolGallery palette={palette} dark={dark} onOpen={onOpen} />
     </>
   );

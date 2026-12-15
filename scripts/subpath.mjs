@@ -284,6 +284,27 @@ try {
   await expect(
     online.getByRole('region', { name: 'Dataset summary' }),
   ).toContainText('Apple Inc. (sample prices)');
+  // Saved stocks open the home page with sample prices, and keep after a reload.
+  await online.getByRole('link', { name: 'FlipChart home' }).click();
+  await online
+    .getByRole('button', { name: /Start with four examples/ })
+    .click();
+  const board = online.getByRole('region', { name: 'Your stocks' });
+  await expect(board.locator('.stock-price')).toHaveCount(4);
+  await expect(board).toContainText(
+    'Sample prices, generated for this preview',
+  );
+  await online.reload();
+  await expect(board.locator('.stock-price')).toHaveCount(4);
+  await expect(online.locator('h1')).toContainText(/your (4 )?stocks/);
+  // They compare on the Performance page from the same sample prices.
+  await board.getByRole('button', { name: /Compare performance/ }).click();
+  await expect(
+    online.getByTestId('performance-table').locator('tbody tr'),
+  ).toHaveCount(5);
+  await expect(online.getByTestId('performance-card')).toContainText(
+    'each in its own currency',
+  );
   assert.deepEqual(relayRequests, []);
   assert.deepEqual(errors, []);
   console.log(

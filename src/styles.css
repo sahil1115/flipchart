@@ -4790,6 +4790,33 @@ html #settings-menu {
   align-self: end;
   min-height: 40px;
 }
+/* Your stocks on the Performance page: one toggle per saved stock. */
+.correlation-controls .performance-picks {
+  grid-column: 1 / -1;
+}
+.performance-pick-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+html .correlation-controls .performance-pick {
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: calc(12px * var(--text-scale, 1));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+html .correlation-controls .performance-pick[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+html .correlation-controls .performance-pick:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .series-swatch {
   display: inline-block;
   width: 10px;
@@ -5578,5 +5605,342 @@ html[data-reduced-effects='true'] .insight-page {
   .insight-page:focus-within {
     transition: none;
     transform: none;
+  }
+}
+
+/* Your stocks: the home page for someone with saved stocks. */
+.star-button[data-saved='false'] svg {
+  fill: none;
+  stroke: var(--muted-text);
+}
+.quote-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+html .quote-save {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.stock-board {
+  margin-bottom: 26px;
+}
+.board-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stock-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 236px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-opaque);
+  box-shadow: var(--shadow);
+  transition:
+    transform 0.16s ease,
+    border-color 0.16s ease;
+}
+.stock-card:not(.stock-add, .stock-removed):hover,
+.stock-card:has(.stock-open:focus-visible) {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+.stock-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.stock-head > div {
+  min-width: 0;
+}
+.stock-card h3 {
+  margin: 0;
+  font-size: calc(15px * var(--text-scale, 1));
+  font-weight: 650;
+  line-height: 1.3;
+}
+/* The whole card opens the chart; the star stays above it. */
+html .stock-card button.stock-open {
+  display: block;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  font-size: inherit;
+  font-weight: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stock-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+.stock-open:focus-visible {
+  outline: none;
+}
+.stock-open:focus-visible::after {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+html .stock-head .star-button {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 32px;
+  min-height: 32px;
+  margin: -4px -8px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html .stock-head .star-button:hover svg {
+  fill: none;
+}
+.stock-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.stock-price strong {
+  color: var(--text);
+  font-size: calc(23px * var(--text-scale, 1));
+  font-weight: 650;
+  letter-spacing: -0.6px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.stock-line {
+  display: block;
+  width: 100%;
+  height: 56px;
+}
+.stock-path,
+.stock-base {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.stock-path {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.stock-base {
+  stroke: var(--muted-text);
+  stroke-dasharray: 3 4;
+  opacity: 0.55;
+}
+.stock-area {
+  fill: var(--accent);
+  opacity: 0.1;
+}
+.stock-spans {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: auto 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.stock-spans div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 5px;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.stock-spans dt {
+  color: var(--muted-text);
+}
+.stock-spans abbr {
+  text-decoration: none;
+}
+.stock-spans dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.stock-empty {
+  margin: auto 0;
+}
+.stock-skeleton {
+  flex: 1;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  animation: stock-wait 1.3s ease-in-out infinite alternate;
+}
+@keyframes stock-wait {
+  to {
+    opacity: 0.4;
+  }
+}
+.stock-add {
+  justify-content: center;
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+}
+/* Above the cards after it, so its matches are not covered. */
+.stock-add:focus-within {
+  z-index: 5;
+}
+.symbol-search.add .symbol-search-field {
+  min-height: 44px;
+}
+.symbol-search.add .symbol-search-menu {
+  top: 50px;
+}
+.symbol-search.add .symbol-search-menu li {
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+}
+.symbol-search.add .symbol-place {
+  grid-column: 1 / -1;
+  margin-top: -6px;
+}
+.stock-removed {
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  text-align: center;
+}
+.board-start .board-undo {
+  margin-top: 10px;
+}
+.board-undo {
+  font-size: calc(13px * var(--text-scale, 1));
+}
+.board-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 12px;
+}
+.board-foot > p {
+  flex: 1 1 260px;
+}
+.board-foot label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.board-foot button {
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.board-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+  margin-top: 22px;
+  padding: 20px 24px;
+}
+.board-start > div:nth-child(2) {
+  flex: 1 1 300px;
+}
+.board-start h2 + p {
+  max-width: 620px;
+  margin-top: 4px;
+}
+.board-start-icon svg {
+  width: 30px;
+  height: 30px;
+}
+.board-start-action .small {
+  margin-top: 6px;
+}
+.stock-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+.stock-strip ul {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 3px;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+html .stock-strip button {
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: calc(12px * var(--text-scale, 1));
+  white-space: nowrap;
+}
+html .stock-strip button[aria-current] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.stock-strip li span {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.stock-strip-all {
+  flex: none;
+}
+/* Phones show name, price and line, so a long list is quick to scan. */
+@media (max-width: 600px) {
+  .board-grid {
+    gap: 10px;
+  }
+  .stock-card {
+    min-height: 0;
+    padding: 14px 16px;
+  }
+  .stock-card:not(.stock-add, .stock-removed) {
+    min-height: 146px;
+  }
+  .stock-spans,
+  .stock-note {
+    display: none;
+  }
+  .stock-line {
+    height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stock-card {
+    transition: none;
+  }
+  .stock-card:hover {
+    transform: none !important;
+  }
+  .stock-skeleton {
+    animation: none;
   }
 }

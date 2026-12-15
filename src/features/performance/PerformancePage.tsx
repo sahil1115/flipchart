@@ -10,6 +10,11 @@ import {
   parseTickers,
 } from '../../correlation/markets';
 import type { MarketId } from '../../correlation/markets';
+import type { Listing } from '../../data/types';
+import { yahooMarketOf } from '../../providers/yahoo-finance';
+import type { YahooMarket } from '../../providers/yahoo-finance';
+import type { Quotes } from '../../watchlist/quotes';
+import { stockName } from '../dashboard/stock-name';
 import { canvasBlob } from '../../correlation/image';
 import {
   downloadBlob,
@@ -23,6 +28,7 @@ import { benchmarkColor, lineColors } from '../../performance/layout';
 import {
   benchmarks,
   comparePerformance,
+  datasetCloses,
   formatChange,
   maxStocks,
   PerformanceHistoryError,
@@ -43,13 +49,14 @@ import {
 } from '../../sample/preview';
 
 interface Loaded {
-  market: string;
-  industry: string;
+  title: string;
   stocks: CloseSeries[];
   /** The index line's history, unless it failed or is one of the stocks. */
   index: CloseSeries | null;
-  benchmark: { ticker: string; name: string };
+  benchmark: { ticker: string; name: string } | null;
   generatedAt: Date;
+  /** Stocks from more than one market, lined up by calendar date. */
+  acrossMarkets: boolean;
 }
 const footer = (loaded: Loaded) =>
   `Data: ${yahooCredit} · Generated ${new Intl.DateTimeFormat('en-GB', {
@@ -63,13 +70,98 @@ const footer = (loaded: Loaded) =>
     loaded.generatedAt,
   )} · Past performance does not predict future results`;
 
+/** The saved stocks and this session's prices for them, from the home page. */
+export interface SavedStocks {
+  /** Saved Yahoo stocks, in the order they were saved. */
+  stocks: readonly Listing[];
+  quotes: Quotes;
+  online: boolean;
+  /** Prices are requested without asking, as on the home page. */
+  autoPrices: boolean;
+  /** Requests the missing prices, or every one again with `force`. */
+  request: (listings: readonly Listing[], force?: boolean) => void;
+}
+/** The index each Yahoo market is measured against. */
+const marketIndex: Record<YahooMarket, MarketId> = {
+  us: 'sp500',
+  india: 'nse',
+  uk: 'ftse100',
+  hk: 'hangseng',
+  japan: 'nikkei225',
+};
+/** The index of the market most of the stocks trade in. */
+function usualIndex(stocks: readonly Listing[]): MarketId {
+  const counts = new Map<MarketId, number>();
+  for (const { symbol } of stocks) {
+    const id = marketIndex[yahooMarketOf(symbol)];
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? marketIndex.us;
+}
+const noStocks: readonly Listing[] = [];
+type IndexLine =
+  | { id: MarketId; status: 'ready'; series: CloseSeries }
+  | { id: MarketId; status: 'failed'; message: string };
+
+/** An index fund's closes, fetched once a day like the market lines. */
+async function fetchIndex(
+  id: MarketId,
+  signal: AbortSignal,
+): Promise<IndexLine | null> {
+  const { ticker } = benchmarks[id];
+  try {
+    const response = await loadCloses(
+      findMarket(id),
+      [ticker],
+      signal,
+      () => {},
+      { lookback: performanceLookbackDays },
+    );
+    const series = response.series[0];
+    return series
+      ? { id, status: 'ready', series }
+      : {
+          id,
+          status: 'failed',
+          message: response.failures[0]?.message ?? 'Its prices did not load.',
+        };
+  } catch (failure) {
+    if (signal.aborted) return null;
+    return {
+      id,
+      status: 'failed',
+      message:
+        failure instanceof Error ? failure.message : 'Its prices did not load.',
+    };
+  }
+}
+
 export function PerformancePage({
   onBack,
   dark = false,
+  saved,
 }: {
   onBack: () => void;
   dark?: boolean;
+  saved?: SavedStocks;
 }) {
+  const savedStocks = saved?.stocks ?? noStocks;
+  const [source, setSource] = useState<'yours' | 'market'>(
+    savedStocks.length >= 2 ? 'yours' : 'market',
+  );
+  const yours = source === 'yours' && saved !== undefined;
+  const [picked, setPicked] = useState<readonly string[]>(() =>
+    savedStocks.slice(0, maxStocks).map(({ id }) => id),
+  );
+  // Saved order, and only stocks still saved (another tab can remove one).
+  const chosen = useMemo(
+    () => savedStocks.filter(({ id }) => picked.includes(id)),
+    [savedStocks, picked],
+  );
+  const [indexId, setIndexId] = useState<MarketId | 'none'>(() =>
+    usualIndex(chosen),
+  );
+  const [indexLine, setIndexLine] = useState<IndexLine | null>(null);
   const [marketId, setMarketId] = useState<MarketId>('sp500');
   const market = findMarket(marketId);
   const [industryId, setIndustryId] = useState('all');
@@ -92,11 +184,88 @@ export function PerformancePage({
   const [failures, setFailures] = useState<
     { ticker: string; message: string }[]
   >([]);
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [marketLoaded, setLoaded] = useState<Loaded | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [imageStatus, setImageStatus] = useState('');
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
+
+  // Your stocks open on prices already loaded; missing ones are asked for
+  // only when the home page would ask too.
+  const autoPrices = yours && saved.autoPrices && saved.online;
+  useEffect(() => {
+    if (autoPrices) saved?.request(chosen);
+  }, [autoPrices, chosen, saved]);
+  const wantedIndex = yours && indexId !== 'none' ? indexId : null;
+  // The index line follows the same rule; a click on Get or Refresh prices
+  // also asks for it, and again after it failed.
+  const [indexRound, setIndexRound] = useState(0);
+  const indexAllowed = saved?.autoPrices === true || indexRound > 0;
+  useEffect(() => {
+    if (!wantedIndex || !indexAllowed || !navigator.onLine) return;
+    const current = new AbortController();
+    void fetchIndex(wantedIndex, current.signal).then((line) => {
+      if (line) setIndexLine(line);
+    });
+    return () => current.abort();
+  }, [wantedIndex, indexAllowed, indexRound]);
+
+  const quotes = saved?.quotes;
+  const waiting = yours
+    ? chosen.filter(({ id }) => quotes?.get(id)?.status === 'loading').length
+    : 0;
+  const savedFailures = yours
+    ? chosen.flatMap(({ id, symbol }) => {
+        const quote = quotes?.get(id);
+        return quote?.status === 'failed'
+          ? [{ ticker: symbol, message: quote.message ?? 'Failed.' }]
+          : [];
+      })
+    : [];
+  // Chosen with autoPrices off, or failed: asked for with Get prices.
+  const missing = yours
+    ? chosen.filter(({ id }) => {
+        const quote = quotes?.get(id);
+        return !quote?.dataset && quote?.status !== 'loading';
+      })
+    : [];
+  const unpriced = missing
+    .filter(({ id }) => quotes?.get(id)?.status !== 'failed')
+    .map(({ symbol }) => symbol);
+  const yoursLoaded = useMemo((): Loaded | null => {
+    if (!yours || !quotes) return null;
+    const ready = chosen.flatMap(({ id }) => {
+      const quote = quotes.get(id);
+      return quote?.dataset && quote.status !== 'loading'
+        ? [{ dataset: quote.dataset, at: quote.at ?? 0 }]
+        : [];
+    });
+    // Wait for every chosen stock, so colours do not move as they arrive.
+    if (
+      !ready.length ||
+      chosen.some(({ id }) => quotes.get(id)?.status === 'loading')
+    )
+      return null;
+    const stocks = ready.map(({ dataset }) => datasetCloses(dataset));
+    const index =
+      wantedIndex &&
+      indexLine?.id === wantedIndex &&
+      indexLine.status === 'ready' &&
+      !stocks.some((item) => item.symbol === indexLine.series.symbol)
+        ? indexLine.series
+        : null;
+    const places = new Set(stocks.map(({ symbol }) => yahooMarketOf(symbol)));
+    if (index && wantedIndex) places.add(findMarket(wantedIndex).yahoo);
+    return {
+      title: 'Your stocks',
+      stocks,
+      index,
+      benchmark: index && wantedIndex ? benchmarks[wantedIndex] : null,
+      generatedAt: new Date(Math.max(...ready.map(({ at }) => at))),
+      acrossMarkets: places.size > 1,
+    };
+  }, [yours, quotes, chosen, wantedIndex, indexLine]);
+  const loaded = yours ? yoursLoaded : marketLoaded;
 
   // Period and index-line changes reuse the loaded history; nothing is fetched.
   const computed = useMemo((): {
@@ -104,13 +273,14 @@ export function PerformancePage({
     problem: string;
   } => {
     if (!loaded) return { result: null, problem: '' };
-    const index = showIndex ? loaded.index : null;
+    const index = showIndex || yours ? loaded.index : null;
     try {
       return {
         result: comparePerformance(
           [...loaded.stocks, ...(index ? [index] : [])],
           period,
           index?.symbol ?? null,
+          loaded.acrossMarkets,
         ),
         problem: '',
       };
@@ -123,7 +293,7 @@ export function PerformancePage({
             : 'The comparison could not be calculated.',
       };
     }
-  }, [loaded, period, showIndex]);
+  }, [loaded, period, showIndex, yours]);
   const result = computed.result;
 
   async function load() {
@@ -177,8 +347,7 @@ export function PerformancePage({
       }
       setHighlight(null);
       setLoaded({
-        market: market.name,
-        industry: industry.name,
+        title: `${market.name} · ${industry.name}`,
         stocks,
         index: tickers.includes(benchmark.ticker)
           ? null
@@ -186,6 +355,7 @@ export function PerformancePage({
             null),
         benchmark,
         generatedAt: new Date(),
+        acrossMarkets: false,
       });
       setStatus(`Loaded ${stocks.length} of ${tickers.length} stocks.`);
     } catch (failure) {
@@ -205,7 +375,9 @@ export function PerformancePage({
     }
   }
   // The preview opens on its default example rather than an empty form.
-  usePreviewStart(() => void load());
+  usePreviewStart(() => {
+    if (source === 'market') void load();
+  });
 
   function cancel() {
     controller.current?.abort();
@@ -214,9 +386,9 @@ export function PerformancePage({
     setStatus('Request cancelled. The previous chart is retained.');
   }
 
-  const title = (data: Loaded) => `${data.market} · ${data.industry}`;
+  const title = (data: Loaded) => data.title;
   const subtitle = (data: PerformanceResult, info: Loaded) =>
-    `% change over ${periodNames[data.period]}, ${data.dates[0]} – ${data.dates.at(-1)}${data.benchmark ? `; dashed line: ${info.benchmark.name}` : ''}`;
+    `% change over ${periodNames[data.period]}, ${data.dates[0]} – ${data.dates.at(-1)}${data.benchmark && info.benchmark ? `; dashed line: ${info.benchmark.name}` : ''}${info.acrossMarkets ? '; each in its own currency' : ''}`;
   const imageName = (data: PerformanceResult) =>
     `flipchart-performance-${data.period.toLowerCase()}-${data.dates.at(-1)}`;
   const renderImage = (data: PerformanceResult, info: Loaded) =>
@@ -304,8 +476,9 @@ export function PerformancePage({
           <span className="badge">{yahooBadge}</span>
           <h2 id="performance-title">Performance comparison</h2>
           <p className="small">
-            How several stocks did from the same starting point, next to their
-            index. {loadNote}
+            {yours
+              ? 'How your saved stocks did from the same starting point, next to an index of your choice.'
+              : `How several stocks did from the same starting point, next to their index. ${loadNote}`}
           </p>
         </div>
         <button onClick={onBack}>Back to chart</button>
@@ -314,55 +487,101 @@ export function PerformancePage({
         className="correlation-controls"
         onSubmit={(event) => {
           event.preventDefault();
-          void load();
+          if (yours) {
+            saved.request(missing.length ? missing : chosen, true);
+            setIndexRound((round) => round + 1);
+          } else void load();
         }}
       >
-        <label>
-          Market
-          <select
-            aria-label="Market"
-            value={marketId}
-            onChange={(event) => {
-              setMarketId(event.target.value as MarketId);
-              setIndustryId('all');
-            }}
-          >
-            {markets.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Industry
-          <select
-            aria-label="Industry"
-            value={industry.id}
-            onChange={(event) => setIndustryId(event.target.value)}
-          >
-            {market.industries.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <fieldset>
-          <legend>Stocks</legend>
-          <div className="segmented">
-            {([5, 8] as const).map((value) => (
+        {saved && savedStocks.length > 0 && (
+          <fieldset className="performance-source">
+            <legend>Compare</legend>
+            <div className="segmented">
               <button
-                key={value}
                 type="button"
-                aria-pressed={count === value}
-                onClick={() => setCount(value)}
+                aria-pressed={yours}
+                onClick={() => setSource('yours')}
               >
-                Top {value}
+                Your stocks
               </button>
-            ))}
-          </div>
-        </fieldset>
+              <button
+                type="button"
+                aria-pressed={!yours}
+                onClick={() => setSource('market')}
+              >
+                A market
+              </button>
+            </div>
+          </fieldset>
+        )}
+        {yours ? (
+          <label>
+            Index line
+            <select
+              aria-label="Index line"
+              value={indexId}
+              onChange={(event) =>
+                setIndexId(event.target.value as MarketId | 'none')
+              }
+            >
+              <option value="none">None</option>
+              {markets.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {benchmarks[item.id].name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <>
+            <label>
+              Market
+              <select
+                aria-label="Market"
+                value={marketId}
+                onChange={(event) => {
+                  setMarketId(event.target.value as MarketId);
+                  setIndustryId('all');
+                }}
+              >
+                {markets.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Industry
+              <select
+                aria-label="Industry"
+                value={industry.id}
+                onChange={(event) => setIndustryId(event.target.value)}
+              >
+                {market.industries.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <fieldset>
+              <legend>Stocks</legend>
+              <div className="segmented">
+                {([5, 8] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={count === value}
+                    onClick={() => setCount(value)}
+                  >
+                    Top {value}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          </>
+        )}
         <fieldset>
           <legend>Period</legend>
           <div className="segmented">
@@ -379,53 +598,131 @@ export function PerformancePage({
             ))}
           </div>
         </fieldset>
-        <label className="performance-index">
-          <input
-            type="checkbox"
-            checked={showIndex}
-            onChange={(event) => setShowIndex(event.target.checked)}
-          />
-          Show index ({benchmarks[market.id].ticker})
-        </label>
-        <label className="correlation-tickers">
-          Tickers ({market.tickerNoun}, up to {maxStocks}, editable)
-          <input
-            aria-label="Tickers"
-            value={tickerText}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(event) => setTickerText(event.target.value)}
-          />
-        </label>
+        {yours ? (
+          <fieldset className="performance-picks">
+            <legend>
+              Stocks to compare ({chosen.length} of {savedStocks.length}
+              {savedStocks.length > maxStocks ? `, up to ${maxStocks}` : ''})
+            </legend>
+            <div className="performance-pick-list">
+              {savedStocks.map((listing) => {
+                const on = picked.includes(listing.id);
+                return (
+                  <button
+                    key={listing.id}
+                    type="button"
+                    className="performance-pick"
+                    aria-pressed={on}
+                    title={stockName(listing)}
+                    disabled={
+                      on ? chosen.length === 1 : chosen.length >= maxStocks
+                    }
+                    onClick={() =>
+                      setPicked(
+                        on
+                          ? picked.filter((id) => id !== listing.id)
+                          : [...picked, listing.id],
+                      )
+                    }
+                  >
+                    {listing.symbol}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        ) : (
+          <>
+            <label className="performance-index">
+              <input
+                type="checkbox"
+                checked={showIndex}
+                onChange={(event) => setShowIndex(event.target.checked)}
+              />
+              Show index ({benchmarks[market.id].ticker})
+            </label>
+            <label className="correlation-tickers">
+              Tickers ({market.tickerNoun}, up to {maxStocks}, editable)
+              <input
+                aria-label="Tickers"
+                value={tickerText}
+                spellCheck={false}
+                autoComplete="off"
+                onChange={(event) => setTickerText(event.target.value)}
+              />
+            </label>
+          </>
+        )}
         <div className="provider-actions">
-          <button className="primary" type="submit" disabled={busy}>
-            Load performance
-          </button>
-          {busy && (
-            <button type="button" onClick={cancel}>
-              Cancel
+          {yours ? (
+            <button
+              className="primary"
+              type="submit"
+              disabled={waiting > 0 || !saved.online}
+            >
+              {missing.length ? 'Get prices' : 'Refresh prices'}
             </button>
+          ) : (
+            <>
+              <button className="primary" type="submit" disabled={busy}>
+                Load performance
+              </button>
+              {busy && (
+                <button type="button" onClick={cancel}>
+                  Cancel
+                </button>
+              )}
+            </>
           )}
         </div>
       </form>
-      <p className="small">
-        Members are curated by approximate market cap as of {constituentsAsOf}{' '}
-        and may be outdated; edit the tickers if needed. Each line is the
-        percent change in closing price from the first day of the period, on
-        days every stock traded. Prices are not adjusted for dividends.
-        Switching the period does not fetch again.
-      </p>
-      {status && (
+      {yours ? (
+        <p className="small">
+          Uses the prices loaded for your stocks on the home page, so nothing is
+          asked for twice. Each line is the percent change in closing price from
+          the first day of the period, in the stock&apos;s own currency. Stocks
+          from different markets are lined up by date; on a day a market was
+          shut, its stocks keep their last close. Prices are not adjusted for
+          dividends. Switching the period does not fetch again.
+        </p>
+      ) : (
+        <p className="small">
+          Members are curated by approximate market cap as of {constituentsAsOf}{' '}
+          and may be outdated; edit the tickers if needed. Each line is the
+          percent change in closing price from the first day of the period, on
+          days every stock traded. Prices are not adjusted for dividends.
+          Switching the period does not fetch again.
+        </p>
+      )}
+      {yours && (
+        <p className="small" role="status">
+          {waiting
+            ? `Getting prices, ${chosen.length - waiting} of ${chosen.length} done…`
+            : unpriced.length
+              ? `${unpriced.length === chosen.length ? 'Prices are not loaded yet.' : `No prices yet for ${unpriced.join(', ')}.`}${saved.online ? '' : ' You are offline.'}`
+              : ''}
+          {wantedIndex &&
+            indexLine?.id === wantedIndex &&
+            indexLine.status === 'failed' &&
+            ` The index line did not load: ${indexLine.message}`}
+        </p>
+      )}
+      {yours && savedFailures.length > 0 && !waiting && (
+        <div className="notice" role="status">
+          No new price for {groupFailures(savedFailures)}
+        </div>
+      )}
+      {!yours && status && (
         <p className="small" role="status">
           {status}
         </p>
       )}
-      {(error || computed.problem) && (
+      {((!yours && error) || computed.problem) && (
         <div className="notice" role="alert">
-          {error || computed.problem}
+          {(!yours && error) || computed.problem}
         </div>
       )}
-      {failures.length > 0 && (
+      {!yours && failures.length > 0 && (
         <div className="notice" role="status">
           Not loaded and excluded: {groupFailures(failures)}
         </div>
@@ -539,7 +836,7 @@ export function PerformancePage({
                         }}
                         aria-hidden="true"
                       />
-                      {loaded.benchmark.name}
+                      {loaded.benchmark?.name}
                     </th>
                     <td>{formatChange(result.benchmark.total)}</td>
                     <td>–</td>

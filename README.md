@@ -2,9 +2,9 @@
 
 **Version: [v0.1.21](https://github.com/sahil1115/flipchart/releases/tag/v0.1.21)**
 
-FlipChart is a stock-chart dashboard that runs in your browser. Type a company or ticker to chart any US, Indian, UK, Hong Kong or Japanese stock, then explore prices, volume, and 15 technical indicators. Demo data, your own CSV files and market-data APIs work too. It also includes a correlation heatmap and a performance comparison for US, Indian, UK, Hong Kong and Japanese stocks, and a sector-rotation chart for the US and India.
+FlipChart is a stock-chart dashboard that runs in your browser. Type a company or ticker to chart any US, Indian, UK, Hong Kong or Japanese stock, then explore prices, volume, and 15 technical indicators. Save the stocks you follow and it opens on them, each with its latest change and past year. Demo data, your own CSV files and market-data APIs work too. It also includes a correlation heatmap and a performance comparison for US, Indian, UK, Hong Kong and Japanese stocks, and a sector-rotation chart for the US and India.
 
-**Try it online:** [sahil1115.github.io/flipchart](https://sahil1115.github.io/flipchart/) is a preview where every page works. The pages that use Yahoo Finance (Correlation, Sector rotation, Performance, Monthly returns, Quant analysis, and Yahoo on the Chart tab) run there on generated sample prices, not real market data. The quick search charts sample prices there too. The home page shows a card for each of those pages with the question it answers, and each page opens with a worked example already loaded; the Monthly returns and Quant pages also have one-click sample stocks. Demo data, CSV imports, and Twelve Data or Alpha Vantage with your own key work as usual. Run FlipChart locally for real Yahoo prices.
+**Try it online:** [sahil1115.github.io/flipchart](https://sahil1115.github.io/flipchart/) is a preview where every page works. The pages that use Yahoo Finance (Correlation, Sector rotation, Performance, Monthly returns, Quant analysis, and Yahoo on the Chart tab) run there on generated sample prices, not real market data. The quick search and your saved stocks use sample prices there too. The home page shows a card for each of those pages with the question it answers, and each page opens with a worked example already loaded; the Monthly returns and Quant pages also have one-click sample stocks. Demo data, CSV imports, and Twelve Data or Alpha Vantage with your own key work as usual. Run FlipChart locally for real Yahoo prices.
 
 ## Run locally
 
@@ -22,6 +22,22 @@ Open [http://127.0.0.1:4179](http://127.0.0.1:4179).
 No backend, database server, or API key is needed for demo data or CSV imports.
 
 ## Use the dashboard
+
+### Your stocks
+
+Save the stocks you follow and the home page opens on them. The heading sums up how they did ("3 of your 4 stocks are down"), and each card shows the price, the latest change, a line of the past year, the 1-week, 1-month and 1-year returns, and how far the price is below its 52-week high. The top of the Chart page then lists them too, so you can step from one to the next.
+
+- Choose **Add to your stocks** on the Chart page, use **Add a stock** on the home page, or choose **Start with four examples** to see how it looks. The list holds up to 30 stocks and stays in this browser; the star on a card removes it, with an **Undo**.
+- Choose a card to open its chart. The prices are already loaded, so it does not ask Yahoo again.
+- Prices for saved stocks load when the home page opens, through the local Yahoo relay, and are kept for the session only. Turn off **Get prices when this page opens** to load them only when you choose **Get prices**.
+- Choose **Compare performance** to line them up on the Performance page: up to eight at a time, from the same starting point, next to an index you pick. It uses the prices the home page already loaded, so nothing is asked for twice, and it works across markets. See [Performance comparison](#performance-comparison).
+- Stocks saved from Twelve Data or Alpha Vantage get a card without a price, because those services limit requests. Choose the card to load them there.
+
+![The home page with nine saved stocks from five markets under the heading "7 of your 9 stocks are down", each card showing a price, its change, a one-year line and returns, and a Compare performance button below them](assets/screenshots/your-stocks.png)
+
+_Screenshot from live Yahoo Finance data on 15 December 2026. Values change with the market._
+
+### Charts
 
 - Type a company or ticker into **Chart any stock** on the home page, or into the search at the top of every page (press `/` to jump to it), and choose a match. The Chart page opens with a year of daily Yahoo Finance prices, plus the extra history the indicators need. One search covers the US, India, the UK, Hong Kong and Japan, and the home page has one-click popular stocks. No key or provider setup is needed; see [Connect market data](#connect-market-data) for how Yahoo is reached.
 
@@ -43,7 +59,7 @@ _Screenshot from live Yahoo Finance data on 12 December 2026. Values change with
 - Use the **Momentum** dropdown beside Overlays to draw RSI, MACD, Stoch, CCI, %R, or ROC over the main price chart on an independent scale. Choose **None** to remove it. Lower chart tabs and readout selections remain independent.
 - Hover to inspect, click or tap to pin a bar, and use the arrow buttons to step through history.
 - Pan and zoom the chart, change the date range, and adjust calculation parameters below the workspace.
-- Save listings to your watchlist and export chart data as CSV.
+- Export chart data as CSV.
 - Choose **Volatility**, then **Drawdown**, below the charts to see how far the price is below its highest close so far (0 at a new high), with the worst fall reached up to each bar. It is measured from the start of the loaded history, so load more history to include older peaks.
 - Choose **Correlation**, **Sector rotation** or **Performance** at the top for market-wide views. See [Market analysis](#market-analysis).
 - Choose **Monthly returns** at the top for a year-by-month grid of how a stock changed in each calendar month, with an average and an up-month share for every month of the year. It has its own stock search, separate from the chart. See [Monthly returns](#monthly-returns).
@@ -87,6 +103,12 @@ How it is calculated:
 ### Performance comparison
 
 Compare how up to eight stocks did from the same starting point, next to their index fund (DIA, SPY, QQQ, NIFTYBEES, ISF for the FTSE 100, 2800 for the Hang Seng or 1321 for the Nikkei 225, drawn as a dashed line). Pick a market, an industry, the top 5 or 8 stocks, and a period of 1, 3 or 6 months or 1 year, then choose **Load performance**. Switching the period or hiding the index does not fetch again. Hover over the chart, or use the arrow keys, to read every line on one date; hover over a table row to bring its line forward. The table lists each stock's return, its difference from the index in percentage points, and its largest fall from a peak in the period. Returns use closing prices on days every stock traded and are not adjusted for dividends.
+
+With two or more saved stocks, the page opens on **Your stocks** instead. Pick which of them to compare (up to eight), the period, and the index line, or none. Stocks from different markets are lined up by date; on a day one market was shut, its stocks keep their last close, and each is measured in its own currency. **A market** switches back to the market lists.
+
+![Eight saved stocks from five markets compared over three months against the S&P 500, with HDFC Bank up 23.5% and NVIDIA down 41.4%](assets/screenshots/compare-your-stocks.png)
+
+_Screenshot from live Yahoo Finance data on 15 December 2026. Values change with the market._
 
 ![Performance comparison of five large S&P 500 stocks against SPY over three months](assets/screenshots/performance.png)
 

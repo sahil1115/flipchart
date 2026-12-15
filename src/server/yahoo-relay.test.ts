@@ -290,3 +290,25 @@ it('tells the browser how long to wait when the local limit is reached', async (
   expect(body.error.message).toContain(`about ${wait} seconds`);
   expect(fetcher).toHaveBeenCalledTimes(60);
 });
+
+it('answers a search while two histories load, and refuses a fourth request', async () => {
+  const waiting: (() => void)[] = [];
+  const fetcher = vi.fn<typeof fetch>(
+    () =>
+      new Promise((resolve) =>
+        waiting.push(() => resolve(Response.json({ quotes: [] }))),
+      ),
+  );
+  const origin = await relay(fetcher);
+  const open = [
+    fetch(`${origin}/api/yahoo/history?${query}`),
+    fetch(`${origin}/api/yahoo/history?${query}`),
+    fetch(`${origin}/api/yahoo/search?q=apple`),
+  ];
+  await vi.waitFor(() => expect(waiting).toHaveLength(3));
+  expect((await fetch(`${origin}/api/yahoo/search?q=more`)).status).toBe(429);
+  waiting.forEach((answer) => answer());
+  expect((await Promise.all(open)).map(({ status }) => status)).toEqual([
+    200, 200, 200,
+  ]);
+});

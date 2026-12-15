@@ -1,5 +1,8 @@
 import { object, validateListing } from '../data/validate';
 import type { Listing } from '../data/types';
+export const watchlistKey = 'flipchart:watchlist';
+const autoPricesKey = 'flipchart:watchlist-prices';
+export const maxWatched = 30;
 export interface WatchEntry {
   provider: string;
   listing: Listing;
@@ -9,7 +12,7 @@ export function validateWatchlist(input: unknown): WatchEntry[] {
   if (
     raw.version !== 1 ||
     !Array.isArray(raw.entries) ||
-    raw.entries.length > 30
+    raw.entries.length > maxWatched
   )
     throw new Error('Invalid watchlist');
   const entries = raw.entries.map((value) => {
@@ -34,7 +37,7 @@ export function validateWatchlist(input: unknown): WatchEntry[] {
 export function readWatchlist(): WatchEntry[] {
   try {
     return validateWatchlist(
-      JSON.parse(localStorage.getItem('flipchart:watchlist') ?? 'null'),
+      JSON.parse(localStorage.getItem(watchlistKey) ?? 'null'),
     );
   } catch {
     return [];
@@ -43,12 +46,28 @@ export function readWatchlist(): WatchEntry[] {
 export function writeWatchlist(entries: WatchEntry[]): boolean {
   try {
     localStorage.setItem(
-      'flipchart:watchlist',
+      watchlistKey,
       JSON.stringify({
         version: 1,
         entries: validateWatchlist({ version: 1, entries }),
       }),
     );
+    return true;
+  } catch {
+    return false;
+  }
+}
+/** On unless the user turned it off: saving a stock asks for its price. */
+export function readAutoPrices(): boolean {
+  try {
+    return localStorage.getItem(autoPricesKey) !== 'off';
+  } catch {
+    return true;
+  }
+}
+export function writeAutoPrices(on: boolean): boolean {
+  try {
+    localStorage.setItem(autoPricesKey, on ? 'on' : 'off');
     return true;
   } catch {
     return false;

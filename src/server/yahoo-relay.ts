@@ -23,6 +23,8 @@ const midnightOffsets: [suffix: string, offset: string][] = [
 /** Company names or tickers: letters, digits, spaces and a few name punctuation marks. */
 export const relayQueryPattern = /^[\p{L}\p{N}][\p{L}\p{N} .&'-]{0,39}$/u;
 const requestsPerMinute = 60;
+/** Pages load two histories at a time; the third slot answers a search. */
+const requestsAtOnce = 3;
 
 /** A loopback-only, same-origin route to one fixed public data endpoint. */
 export function createYahooRelay(
@@ -136,11 +138,11 @@ export function createYahooRelay(
       notFound = 'Yahoo did not find history for this symbol.';
     }
     recent = recent.filter((time) => Date.now() - time < 60_000);
-    if (active >= 2)
+    if (active >= requestsAtOnce)
       return reply(
         429,
         'quota-exhausted',
-        'Two Yahoo requests are already running. Try again in a moment.',
+        'Three Yahoo requests are already running. Try again in a moment.',
         { 'Retry-After': '2' },
       );
     if (recent.length >= requestsPerMinute) {

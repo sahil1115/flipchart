@@ -3,14 +3,10 @@ import { flushSync } from 'react-dom';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Listing } from '../data/types';
 import { ProviderError } from '../providers/types';
-import {
-  yahooListing,
-  yahooMarketOf,
-  yahooMarkets,
-} from '../providers/yahoo-finance';
+import { yahooMarketOf } from '../providers/yahoo-finance';
 import type { YahooMarket } from '../providers/yahoo-finance';
-import { sampleNameNote, sampleStocks } from '../sample/catalog';
 import { hostedPreview } from '../sample/preview';
+import { popularStocks } from './popular-stocks';
 
 const marketNames: Record<YahooMarket, string> = {
   us: 'US',
@@ -19,33 +15,6 @@ const marketNames: Record<YahooMarket, string> = {
   hk: 'Hong Kong',
   japan: 'Japan',
 };
-
-/** One-click starting points, a couple from each market. */
-const popularStocks: { label: string; listing: Listing }[] = (
-  [
-    ['Apple', 'AAPL'],
-    ['NVIDIA', 'NVDA'],
-    ['Microsoft', 'MSFT'],
-    ['Reliance', 'RELIANCE'],
-    ['HDFC Bank', 'HDFCBANK'],
-    ['HSBC', 'HSBA'],
-    ['Tencent', '0700'],
-    ['Toyota', '7203'],
-  ] as const
-).map(([label, ticker]) => {
-  const stock = sampleStocks.find((item) => item.ticker === ticker)!;
-  const place = yahooMarkets[stock.market].exchanges[stock.exchange]!;
-  return {
-    label,
-    listing: {
-      ...yahooListing(stock.ticker, stock.market),
-      // The preview's prices are generated, and its names say so.
-      name: `${stock.name}${hostedPreview ? sampleNameNote : ''}`,
-      exchange: place.exchange,
-      mic: place.mic,
-    },
-  };
-});
 
 const failure = (error: unknown) =>
   error instanceof ProviderError
@@ -56,7 +25,8 @@ const failure = (error: unknown) =>
  * Finds a stock on any of the five Yahoo markets and charts it in one step:
  * no provider choice, key or separate Load button. `hero` is the home
  * page's large search with popular stocks; `header` is the compact search
- * at the top of every page, focused with the / key.
+ * at the top of every page, focused with the / key; `add` hands the stock to
+ * the home page's saved stocks instead of charting it.
  */
 export function SymbolSearch({
   variant,
@@ -65,7 +35,7 @@ export function SymbolSearch({
   onChoose,
   shortcut = false,
 }: {
-  variant: 'hero' | 'header';
+  variant: 'hero' | 'header' | 'add';
   search: (query: string) => Promise<Listing[]>;
   cancelSearch: () => void;
   onChoose: (listing: Listing) => void;
@@ -103,7 +73,7 @@ export function SymbolSearch({
           setActive(matches.length ? 0 : -1);
           setStatus(
             matches.length
-              ? `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}. Press Enter to chart the highlighted stock.`
+              ? `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}. Press Enter to ${variant === 'add' ? 'add' : 'chart'} the highlighted stock.`
               : 'No stocks or ETFs found on the US, Indian, UK, Hong Kong or Japanese markets. Try a ticker such as AAPL or RELIANCE.NS.',
           );
         })
@@ -122,7 +92,7 @@ export function SymbolSearch({
       generation.current = current + 1;
       cancelSearch();
     };
-  }, [listOpen, text, search, cancelSearch]);
+  }, [listOpen, text, search, cancelSearch, variant]);
 
   useEffect(() => {
     if (!shortcut) return;
@@ -230,7 +200,9 @@ export function SymbolSearch({
   const label =
     variant === 'hero'
       ? 'Search a stock to chart'
-      : 'Quick chart: search stocks';
+      : variant === 'add'
+        ? 'Search a stock to add'
+        : 'Quick chart: search stocks';
   return (
     <div
       className={`symbol-search ${variant}${expanded ? ' is-expanded' : ''}`}
@@ -267,7 +239,7 @@ export function SymbolSearch({
           }
           aria-describedby={showMenu ? statusId : undefined}
           placeholder={
-            variant === 'hero' ? 'Company name or ticker' : 'Search any stock'
+            variant === 'header' ? 'Search any stock' : 'Company name or ticker'
           }
           maxLength={40}
           autoComplete="off"

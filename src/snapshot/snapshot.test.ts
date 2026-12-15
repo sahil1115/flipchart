@@ -8,7 +8,13 @@ import {
   valueAtRisk,
   volatilitySpells,
 } from '../quant/quant';
-import { readStock, spanReturns, yearRange } from './snapshot';
+import {
+  latestChange,
+  readStock,
+  spanReturns,
+  yearCloses,
+  yearRange,
+} from './snapshot';
 
 const demo = createDemoDataset('2026-10-09T12:00:00Z');
 const bar = (time: string, close: number): Candle => ({
@@ -198,5 +204,32 @@ describe('readStock', () => {
       readStock(withBars(demo.candles, 'weekly'), '2027-01-01'),
     ).toBeNull();
     expect(readStock(withBars([]), '2027-01-01')).toBeNull();
+  });
+});
+
+describe('latestChange and yearCloses', () => {
+  it('counts a session in progress in the change but not in the year', () => {
+    const demo = createDemoDataset('2026-10-09T00:00:00Z');
+    const bars = demo.candles.map((bar) => ({ ...bar }));
+    const last = bars.at(-1)!;
+    const before = bars.at(-2)!;
+    last.incomplete = true;
+    const dataset = { ...demo, candles: bars };
+    expect(latestChange(dataset)).toEqual({
+      close: last.close,
+      date: last.time,
+      change: last.close - before.close,
+      percent: ((last.close - before.close) / before.close) * 100,
+    });
+    const closes = yearCloses(dataset);
+    expect(closes.at(-1)).toBe(before.close);
+    expect(closes.length).toBeGreaterThan(240);
+    expect(closes.length).toBeLessThan(270);
+  });
+  it('has no change on a first session', () => {
+    const demo = createDemoDataset('2026-10-09T00:00:00Z');
+    const one = { ...demo, candles: demo.candles.slice(0, 1) };
+    expect(latestChange(one).percent).toBeNull();
+    expect(yearCloses(one)).toHaveLength(1);
   });
 });

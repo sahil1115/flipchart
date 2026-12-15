@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { PwaControls } from '../pwa/PwaControls';
 import { GlassPanel } from '../components/GlassPanel';
@@ -38,6 +39,11 @@ import type { LibrarySnapshot } from '../storage/datasets';
 import { CsvImportPanel } from '../import-export/CsvImportPanel';
 import { DatasetWorkspace } from '../features/dashboard/DatasetWorkspace';
 import { Landing } from '../features/dashboard/Landing';
+import { StockStrip } from '../features/dashboard/StockStrip';
+import { stockName } from '../features/dashboard/stock-name';
+import { requireOnline, useOnline } from '../pwa/network';
+import { digest, QuoteStore } from '../watchlist/quotes';
+import { useWatchlist } from '../watchlist/useWatchlist';
 import { ProviderPanel } from '../features/settings/ProviderPanel';
 import { CorrelationPage } from '../features/correlation/CorrelationPage';
 import { RotationPage } from '../features/rotation/RotationPage';
@@ -50,6 +56,7 @@ import { YahooFinanceProvider } from '../providers/yahoo-finance';
 import type { ConnectedProvider } from '../providers/twelve-data';
 import { historyRequest, LiveSession } from '../providers/live-session';
 import { ProviderError } from '../providers/types';
+import type { HistoryRequest } from '../providers/types';
 import { useDashboard } from '../state/dashboard';
 import { readCredential } from '../storage/provider-credential';
 import { hostedPreview, yahooName } from '../sample/preview';
@@ -67,6 +74,15 @@ const pages = [
   'quant',
 ] as const;
 type Page = 'workspace' | (typeof pages)[number];
+/** A year of daily Yahoo history plus the indicators' warm-up. */
+const yearRequest = (
+  listing: Listing,
+  session: LiveSession,
+  warmupBars: number,
+): HistoryRequest => ({
+  ...historyRequest(listing, '1Y', 'raw', session.accessProfile, warmupBars),
+  adjustment: 'unknown',
+});
 const routePage = (): Page =>
   pages.find((page) => location.hash === `#${page}`) ?? 'workspace';
 
@@ -106,6 +122,24 @@ export function App({
   );
   const cancelFind = useCallback(() => finder.cancelSearch(), [finder]);
   useEffect(() => () => finder.cancel(), [finder]);
+  const online = useOnline();
+  /** The stocks saved to the home page, and this session's prices for them. */
+  const watchlist = useWatchlist();
+  const [quoteStore] = useState(
+    () =>
+      new QuoteStore(async (listing, bars, signal) => {
+        requireOnline();
+        return finder.provider.getOHLCV(
+          yearRequest(listing, finder, bars),
+          '',
+          signal,
+        );
+      }),
+  );
+  const quotes = useSyncExternalStore(
+    quoteStore.subscribe,
+    quoteStore.snapshot,
+  );
   const [providerOpen, setProviderOpen] = useState(false);
   const [warmupBars, setWarmupBars] = useState(500);
   const [nativeWarmupBars, setNativeWarmupBars] = useState(500);
@@ -117,6 +151,8 @@ export function App({
     store.snapshot(),
   );
   const [state, setState] = useState<LoadState>({ status: 'initial' });
+  /** True once a dataset kept from an earlier visit had its chance to open. */
+  const [restored, setRestored] = useState(false);
   const [notice, setNotice] = useState('');
   const [importOpen, setImportOpen] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
@@ -193,6 +229,7 @@ export function App({
     void store.initialize().then((snapshot) => {
       if (cancelled) return;
       setLibrary(snapshot);
+      setRestored(true);
       if (token !== generation.current) return;
       const selected = snapshot.datasets.find(
         (dataset) => dataset.metadata.id === snapshot.selectedId,
@@ -284,6 +321,84 @@ export function App({
     void libraryAction(() => store.select(null));
   }
   const dataset = state.status === 'ready' ? state.dataset : null;
+  const atHome =
+    page === 'workspace' && state.status === 'initial' && !importOpen;
+  const boardOpen = restored && atHome;
+  const yahooStocks = useMemo(
+    () =>
+      watchlist.entries
+        .filter((entry) => entry.provider === 'yahoo-finance')
+        .map((entry) => entry.listing),
+    [watchlist.entries],
+  );
+  // Saved stocks are the only prices the app asks for by itself, and only
+  // while the home page shows them.
+  useEffect(() => {
+    if (boardOpen && watchlist.autoPrices && online)
+      quoteStore.request(yahooStocks, warmupBars);
+  }, [
+    boardOpen,
+    online,
+    quoteStore,
+    warmupBars,
+    watchlist.autoPrices,
+    yahooStocks,
+  ]);
+  useEffect(() => {
+    if (!boardOpen) return;
+    return () => quoteStore.stop();
+  }, [boardOpen, quoteStore]);
+  // A saved stock's chart also brings its card up to date.
+  useEffect(() => {
+    if (
+      dataset?.metadata.provider === 'yahoo-finance' &&
+      yahooStocks.some(({ id }) => id === dataset.metadata.listing.id)
+    )
+      quoteStore.put(dataset);
+  }, [dataset, quoteStore, yahooStocks]);
+  /** The saved stocks for the Performance page, sharing the home page's prices. */
+  const savedForPerformance = useMemo(
+    () => ({
+      stocks: yahooStocks,
+      quotes,
+      online,
+      autoPrices: watchlist.autoPrices,
+      request: (listings: readonly Listing[], force = false) =>
+        quoteStore.request(listings, warmupBars, force),
+    }),
+    [yahooStocks, quotes, online, watchlist.autoPrices, quoteStore, warmupBars],
+  );
+  // Requests made for the Performance page end when it closes.
+  useEffect(() => {
+    if (page !== 'performance') return;
+    return () => quoteStore.stop();
+  }, [page, quoteStore]);
+  function addStocks(listings: Listing[]) {
+    watchlist.addAll(
+      listings.map((listing) => ({ provider: 'yahoo-finance', listing })),
+    );
+    if (online) quoteStore.request(listings, warmupBars);
+  }
+  function toggleSaved({ metadata: { listing, provider: id } }: Dataset) {
+    if (watchlist.has(listing.id)) watchlist.remove(listing.id);
+    else if (id) watchlist.addAll([{ provider: id, listing }]);
+  }
+  /** The home page's heading when it opens on saved stocks. */
+  const summary =
+    atHome && watchlist.entries.length
+      ? yahooStocks.some(({ id }) => {
+          const quote = quotes.get(id);
+          return quote?.status === 'loading' && !quote.dataset;
+        })
+        ? { headline: 'Your stocks.', detail: 'Getting their latest prices…' }
+        : (digest(
+            yahooStocks.flatMap(({ id }) => quotes.get(id)?.dataset ?? []),
+            (item) => stockName(item.metadata.listing),
+          ) ?? {
+            headline: 'Your stocks.',
+            detail: 'Choose one to chart it, or get their latest prices below.',
+          })
+      : null;
   const source: {
     name: string;
     symbol: string | null;
@@ -366,19 +481,23 @@ export function App({
     setNotice('');
     setWorking(false);
     showPage('workspace');
-    setState({ status: 'loading', symbol: listing.symbol });
+    const request = yearRequest(listing, session, warmupBars);
+    const known = quoteStore.fresh(listing.id);
+    const range = known?.metadata.requestedRange;
     window.scrollTo({ top: 0 });
+    if (
+      known &&
+      range &&
+      range.from <= request.from &&
+      range.to === request.to
+    ) {
+      setState({ status: 'ready', dataset: known });
+      void store.select(null).then(() => setLibrary(store.snapshot()));
+      return;
+    }
+    setState({ status: 'loading', symbol: listing.symbol });
     try {
-      const dataset = await session.load({
-        ...historyRequest(
-          listing,
-          '1Y',
-          'raw',
-          session.accessProfile,
-          warmupBars,
-        ),
-        adjustment: 'unknown',
-      });
+      const dataset = await session.load(request);
       if (token !== generation.current) return;
       setState({ status: 'ready', dataset });
       void store.select(null).then(() => setLibrary(store.snapshot()));
@@ -411,6 +530,7 @@ export function App({
     void libraryAction(
       () => {
         live.clearCache();
+        quoteStore.clear();
         return store.clear();
       },
       () => {
@@ -588,6 +708,7 @@ export function App({
           open={providerOpen}
           session={live}
           saved={connection.saved}
+          watchlist={watchlist}
           activeDataset={dataset}
           warmupBars={warmupBars}
           nativeWarmupBars={nativeWarmupBars}
@@ -629,20 +750,27 @@ export function App({
           <PwaControls />
           <div className="workspace-heading">
             <div>
-              <p className="eyebrow">YOUR MARKET WORKSPACE</p>
+              <p className="eyebrow">
+                {summary ? 'YOUR STOCKS' : 'YOUR MARKET WORKSPACE'}
+              </p>
               <h1>
-                {dataset
-                  ? 'Price, in perspective.'
-                  : 'Start with a clearer view.'}
+                {summary
+                  ? summary.headline
+                  : dataset
+                    ? 'Price, in perspective.'
+                    : 'Start with a clearer view.'}
               </h1>
               <p className="intro">
-                Chart a stock, then see what moves with it, which sectors lead
-                and how risky it is, all worked out in your browser.
+                {summary
+                  ? summary.detail
+                  : 'Chart a stock, then see what moves with it, which sectors lead and how risky it is, all worked out in your browser.'}
               </p>
             </div>
-            <span className="phase-badge">
-              Prices · volume · independent calculations
-            </span>
+            {!summary && (
+              <span className="phase-badge">
+                Prices · volume · independent calculations
+              </span>
+            )}
           </div>
           {/* The GitHub Pages copy is static, so it has no Yahoo relay. */}
           {hostedPreview && (
@@ -675,6 +803,12 @@ export function App({
                 'Chart preferences apply for this session only; browser storage is unavailable.'}
             </div>
           )}
+          {!watchlist.stored && (
+            <div className="notice" role="status">
+              Your stocks apply for this session only; browser storage is
+              unavailable.
+            </div>
+          )}
           {notice && (
             <div className="notice" role="status">
               {notice}
@@ -699,6 +833,7 @@ export function App({
             <PerformancePage
               onBack={() => showPage('workspace')}
               dark={theme.colorScheme === 'dark'}
+              saved={savedForPerformance}
             />
           )}
           {page === 'monthly' && (
@@ -734,6 +869,19 @@ export function App({
                 cancelSearch={cancelFind}
                 onChoose={(listing) => void chartStock(listing)}
                 onOpen={enterPage}
+                board={{
+                  watchlist,
+                  quotes,
+                  online,
+                  onAdd: addStocks,
+                  onProvider: (id) => {
+                    switchProvider(id);
+                    openProvider();
+                  },
+                  onRefresh: () =>
+                    quoteStore.request(yahooStocks, warmupBars, true),
+                  onCompare: () => enterPage('performance'),
+                }}
                 palette={preference.heatmapPalette}
                 dark={theme.colorScheme === 'dark'}
               />
@@ -773,8 +921,25 @@ export function App({
                 </button>
               </GlassPanel>
             )}
+            {dataset && yahooStocks.length > 0 && (
+              <StockStrip
+                stocks={yahooStocks}
+                quotes={quotes}
+                current={dataset.metadata.listing.id}
+                onChart={(listing) => void chartStock(listing)}
+                onAll={home}
+              />
+            )}
             {dataset && (
               <DatasetWorkspace
+                inYourStocks={watchlist.has(dataset.metadata.listing.id)}
+                onToggleSaved={
+                  dataset.metadata.mode === 'live' &&
+                  (!watchlist.full ||
+                    watchlist.has(dataset.metadata.listing.id))
+                    ? () => toggleSaved(dataset)
+                    : undefined
+                }
                 dataset={dataset}
                 theme={theme}
                 onChangeData={home}

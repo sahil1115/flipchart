@@ -329,7 +329,7 @@ export class YahooFinanceProvider implements ConnectedProvider {
         'Daily history only; availability is verified when you load.',
         'Yahoo OHLC is used as supplied. Corporate-action adjustment is unverified; adjusted close is not mixed with OHLC.',
         'Unofficial personal-use connection; access and accuracy are not guaranteed.',
-        'Provider data is session-only. Nothing fetches automatically on reload.',
+        'Provider data is session-only. On reload, only the stocks you saved get new prices, and you can turn that off on the home page.',
       ],
     };
   }

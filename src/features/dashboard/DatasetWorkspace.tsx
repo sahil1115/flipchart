@@ -42,6 +42,8 @@ export function DatasetWorkspace({
   onHistoryRequirement,
   onOpenPage,
   palette = 'blue-orange',
+  inYourStocks = false,
+  onToggleSaved,
 }: {
   dataset: Dataset;
   theme: ThemeDefinition;
@@ -50,6 +52,9 @@ export function DatasetWorkspace({
   /** Opens another page with the loaded dataset already on it. */
   onOpenPage: (page: StockPage) => void;
   palette?: HeatmapPalette;
+  /** Whether this stock is on the home page, and how to change that. */
+  inYourStocks?: boolean;
+  onToggleSaved?: (() => void) | undefined;
 }) {
   const {
     chartStyle,
@@ -218,6 +223,8 @@ export function DatasetWorkspace({
       <StockQuote
         source={sourceDataset}
         dataset={dataset}
+        saved={inYourStocks}
+        onToggleSaved={onToggleSaved}
         status={
           demo
             ? 'Synthetic'

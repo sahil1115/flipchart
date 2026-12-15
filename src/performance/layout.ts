@@ -1,6 +1,6 @@
 import type { TradingDate } from '../data/types';
 import { formatChange } from './performance';
-import type { PerformanceResult } from './performance';
+import type { PerformanceLine, PerformanceResult } from './performance';
 
 /**
  * Categorical colours in fixed order (never cycled), validated for colour
@@ -113,8 +113,18 @@ export function performanceLayout(
   const yTicks: number[] = [];
   for (let tick = low; tick <= high + 1e-9; tick += step)
     yTicks.push(Number(tick.toFixed(4)));
+  const labelText = (line: PerformanceLine) =>
+    labelValues ? `${line.symbol} ${formatChange(line.total)}` : line.symbol;
+  // Long tickers, such as RELIANCE.NS, widen the label column (12px semibold
+  // is at most about 7.2px a character), up to a third of the chart.
+  const longest = Math.max(...series.map(({ line }) => labelText(line).length));
   const left = margin.left;
-  const right = width - margin.right;
+  const right =
+    width -
+    Math.max(
+      margin.right,
+      Math.min(Math.ceil(22 + longest * 7.2), Math.round(width / 3)),
+    );
   const top = margin.top;
   const bottom = height - margin.bottom;
   const count = result.dates.length;
@@ -146,12 +156,7 @@ export function performanceLayout(
       benchmark,
       points,
       end,
-      label: {
-        y: end.y,
-        text: labelValues
-          ? `${line.symbol} ${formatChange(line.total)}`
-          : line.symbol,
-      },
+      label: { y: end.y, text: labelText(line) },
     };
   });
   // Keep end labels at least one line apart, inside the plot height.

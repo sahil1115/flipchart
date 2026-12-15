@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
+import { Star } from '../../components/Star';
 import { GlassPanel } from '../../components/GlassPanel';
 import { formatPrice } from '../../data/currency';
 import type { Dataset } from '../../data/types';
 import { dailySummary } from '../../indicators/summary';
 import { formatReturn } from '../../seasonality/seasonality';
-import { spanReturns, yearRange } from '../../snapshot/snapshot';
+import { latestChange, spanReturns, yearRange } from '../../snapshot/snapshot';
 import { formatValue } from './readout';
 
 /**
@@ -16,6 +17,8 @@ export function StockQuote({
   source,
   dataset,
   status,
+  saved,
+  onToggleSaved,
 }: {
   /** The loaded dataset. */
   source: Dataset;
@@ -23,15 +26,14 @@ export function StockQuote({
   dataset: Dataset;
   /** Where the price comes from and how far to trust it. */
   status: string;
+  /** Whether the stock is one of the saved stocks on the home page. */
+  saved?: boolean;
+  /** Saves or removes it; absent when the stock cannot be saved. */
+  onToggleSaved?: (() => void) | undefined;
 }) {
   const { listing, mode, interval } = dataset.metadata;
   const latest = dataset.candles.at(-1)!;
-  const previous = dataset.candles.at(-2);
-  const change = previous ? latest.close - previous.close : null;
-  const percent =
-    change !== null && previous && previous.close !== 0
-      ? (change / previous.close) * 100
-      : null;
+  const { change, percent } = latestChange(dataset);
   const money = (value: number) => formatPrice(value, listing.currency);
   const summary = useMemo(() => dailySummary(source), [source]);
   const range = useMemo(() => yearRange(source), [source]);
@@ -44,10 +46,28 @@ export function StockQuote({
     <section className="summary workspace-summary" aria-label="Dataset summary">
       <div className="quote-strip">
         <GlassPanel className="metric-card summary-price quote-price">
-          <h2 className="quote-name">
-            <span>{listing.name ?? listing.symbol}</span>
-            <span className="quote-symbol">{listing.symbol}</span>
-          </h2>
+          <div className="quote-top">
+            <h2 className="quote-name">
+              <span>{listing.name ?? listing.symbol}</span>
+              <span className="quote-symbol">{listing.symbol}</span>
+            </h2>
+            {onToggleSaved && (
+              <button
+                type="button"
+                className="star-button quote-save"
+                data-saved={saved ?? false}
+                title={
+                  saved
+                    ? 'On your home page. Choose to remove it.'
+                    : 'Shows its price and change on your home page'
+                }
+                onClick={onToggleSaved}
+              >
+                <Star />
+                {saved ? 'In your stocks' : 'Add to your stocks'}
+              </button>
+            )}
+          </div>
           <strong>{money(latest.close)}</strong>
           <p className="quote-change">
             <span

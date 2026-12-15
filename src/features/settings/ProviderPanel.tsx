@@ -9,8 +9,8 @@ import type { ConnectionReport } from '../../providers/twelve-data';
 import { exchangeDate } from '../../providers/twelve-data';
 import { yahooMarketIds, yahooMarkets } from '../../providers/yahoo-finance';
 import type { YahooMarket } from '../../providers/yahoo-finance';
-import { readWatchlist, writeWatchlist } from '../../storage/watchlist';
-import type { WatchEntry } from '../../storage/watchlist';
+import { Star } from '../../components/Star';
+import type { Watchlist } from '../../watchlist/useWatchlist';
 import { writeCredential } from '../../storage/provider-credential';
 import type { SavedCredential } from '../../storage/provider-credential';
 import { hostedPreview } from '../../sample/preview';
@@ -29,13 +29,6 @@ function Check() {
     </svg>
   );
 }
-function Star() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z" />
-    </svg>
-  );
-}
 function safeError(error: unknown): string {
   return error instanceof ProviderError
     ? `${error.message}${error.retryAt ? ` Provider supplied retry time: ${error.retryAt}.` : ''}`
@@ -45,6 +38,7 @@ export function ProviderPanel({
   open,
   session,
   saved,
+  watchlist,
   activeDataset,
   warmupBars,
   nativeWarmupBars = 500,
@@ -58,6 +52,7 @@ export function ProviderPanel({
   open: boolean;
   session: LiveSession;
   saved: SavedCredential;
+  watchlist: Watchlist;
   activeDataset: Dataset | null;
   warmupBars: number;
   nativeWarmupBars?: number;
@@ -68,14 +63,6 @@ export function ProviderPanel({
   onClose: () => void;
   onProvider: (id: string) => void;
 }) {
-  const [watchlist, setWatchlist] = useState<WatchEntry[]>(readWatchlist);
-  function saveWatchlist(entries: WatchEntry[]) {
-    setWatchlist(entries);
-    if (!writeWatchlist(entries))
-      setWarning(
-        'Watchlist applies for this session only; browser storage is unavailable.',
-      );
-  }
   const alpha = session.provider.id === 'alpha-vantage';
   const yahoo = session.provider.id === 'yahoo-finance';
   const providerName = yahoo
@@ -327,18 +314,14 @@ export function ProviderPanel({
     ].filter((element) => element.offsetParent !== null);
     (to === 'first' ? focusable[0] : focusable.at(-1))?.focus();
   };
-  const savedHere = watchlist.filter(
+  const savedHere = watchlist.entries.filter(
     (entry) => entry.provider === session.provider.id,
   );
   const visibleSaved = showAllSaved ? savedHere : savedHere.slice(0, 3);
-  const isSaved = (listing: Listing) =>
-    watchlist.some((entry) => entry.listing.id === listing.id);
   const toggleSaved = (listing: Listing) =>
-    saveWatchlist(
-      isSaved(listing)
-        ? watchlist.filter((entry) => entry.listing.id !== listing.id)
-        : [...watchlist, { provider: session.provider.id, listing }],
-    );
+    watchlist.has(listing.id)
+      ? watchlist.remove(listing.id)
+      : watchlist.add({ provider: session.provider.id, listing });
   const keyStep = yahoo ? 0 : 1;
   const usage =
     report && report.usage !== null
@@ -652,13 +635,7 @@ export function ProviderPanel({
                     <button
                       className="chip-remove"
                       aria-label={`Remove saved ${listingLabel(entry.listing)}`}
-                      onClick={() =>
-                        saveWatchlist(
-                          watchlist.filter(
-                            (item) => item.listing.id !== entry.listing.id,
-                          ),
-                        )
-                      }
+                      onClick={() => watchlist.remove(entry.listing.id)}
                     >
                       ×
                     </button>
@@ -718,8 +695,8 @@ export function ProviderPanel({
                     <button
                       className="star-button"
                       aria-label={`Save ${listingLabel(listing)}`}
-                      aria-pressed={isSaved(listing)}
-                      disabled={!isSaved(listing) && watchlist.length >= 30}
+                      aria-pressed={watchlist.has(listing.id)}
+                      disabled={!watchlist.has(listing.id) && watchlist.full}
                       onClick={() => toggleSaved(listing)}
                     >
                       <Star />
