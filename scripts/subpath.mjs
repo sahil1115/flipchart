@@ -82,7 +82,9 @@ try {
   // that real prices need a local run.
   const preview = page.getByRole('note');
   await expect(preview).toContainText('This is just a preview.');
-  await expect(preview).toContainText('Correlation, Sector rotation');
+  await expect(preview).toContainText(
+    'Correlation, Pair check, Sector rotation',
+  );
   await expect(preview).toContainText('generated sample prices');
   await expect(
     preview.getByRole('link', { name: 'Run FlipChart locally' }),
@@ -237,6 +239,12 @@ try {
     'Data: Sample prices, not real market data (FlipChart preview)',
   );
   await expect(online.locator('.heatmap tbody tr')).toHaveCount(10);
+  await card('Do these two move as a pair?');
+  await expect(online).toHaveURL(/#pairs$/);
+  await expect(online.getByTestId('pair-verdict')).toContainText(
+    'HDFCBANK against ICICIBANK',
+  );
+  await expect(online.getByTestId('quant-pair-gap')).toBeVisible();
   await card('Which sectors are leading?');
   await expect(online.locator('.rotation-chart')).toBeVisible();
   await card('Who gained the most?');

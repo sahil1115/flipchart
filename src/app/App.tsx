@@ -50,6 +50,7 @@ import { RotationPage } from '../features/rotation/RotationPage';
 import { PerformancePage } from '../features/performance/PerformancePage';
 import { SeasonalityPanel } from '../features/seasonality/SeasonalityPanel';
 import { QuantPage } from '../features/quant/QuantPage';
+import { PairPage } from '../features/pairs/PairPage';
 import { AlphaVantageProvider } from '../providers/alpha-vantage';
 import { TwelveDataProvider } from '../providers/twelve-data';
 import { YahooFinanceProvider } from '../providers/yahoo-finance';
@@ -68,6 +69,7 @@ type LoadState =
   | { status: 'ready'; dataset: Dataset };
 const pages = [
   'correlation',
+  'pairs',
   'rotation',
   'performance',
   'monthly',
@@ -612,7 +614,9 @@ export function App({
             </a>
             <a
               href="#correlation"
-              aria-current={page === 'correlation' ? 'page' : undefined}
+              aria-current={
+                page === 'correlation' || page === 'pairs' ? 'page' : undefined
+              }
               onClick={(event) => {
                 event.preventDefault();
                 showPage('correlation');
@@ -777,10 +781,10 @@ export function App({
             <div className="notice" role="note">
               <span>
                 <strong>This is just a preview.</strong> Every page works here,
-                but the Yahoo Finance pages (Correlation, Sector rotation,
-                Performance, Monthly returns, Quant analysis, and Yahoo stocks
-                on the Chart tab) use generated sample prices, not real market
-                data.{' '}
+                but the Yahoo Finance pages (Correlation, Pair check, Sector
+                rotation, Performance, Monthly returns, Quant analysis, and
+                Yahoo stocks on the Chart tab) use generated sample prices, not
+                real market data.{' '}
                 <a
                   href="https://github.com/sahil1115/flipchart#run-locally"
                   target="_blank"
@@ -820,10 +824,38 @@ export function App({
               </button>
             </div>
           )}
+          {(page === 'correlation' || page === 'pairs') && (
+            <nav className="sub-tabs" aria-label="Correlation pages">
+              {(
+                [
+                  ['correlation', 'Heatmap'],
+                  ['pairs', 'Pair check'],
+                ] as const
+              ).map(([id, label]) => (
+                <a
+                  key={id}
+                  href={`#${id}`}
+                  aria-current={page === id ? 'page' : undefined}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    showPage(id);
+                  }}
+                >
+                  {label}
+                </a>
+              ))}
+            </nav>
+          )}
           {page === 'correlation' && (
             <CorrelationPage
               onBack={() => showPage('workspace')}
               palette={preference.heatmapPalette}
+            />
+          )}
+          {page === 'pairs' && (
+            <PairPage
+              onBack={() => showPage('workspace')}
+              saved={yahooStocks}
             />
           )}
           {page === 'rotation' && (

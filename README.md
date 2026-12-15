@@ -2,9 +2,9 @@
 
 **Version: [v0.1.22](https://github.com/sahil1115/flipchart/releases/tag/v0.1.22)**
 
-FlipChart is a stock-chart dashboard that runs in your browser. Type a company or ticker to chart any US, Indian, UK, Hong Kong or Japanese stock, then explore prices, volume, and 15 technical indicators. Save the stocks you follow and it opens on them, each with its latest change and past year. Demo data, your own CSV files and market-data APIs work too. It also includes a correlation heatmap and a performance comparison for US, Indian, UK, Hong Kong and Japanese stocks, and a sector-rotation chart for the US and India.
+FlipChart is a stock-chart dashboard that runs in your browser. Type a company or ticker to chart any US, Indian, UK, Hong Kong or Japanese stock, then explore prices, volume, and 15 technical indicators. Save the stocks you follow and it opens on them, each with its latest change and past year. Demo data, your own CSV files and market-data APIs work too. It also includes a correlation heatmap, a pair check and a performance comparison for US, Indian, UK, Hong Kong and Japanese stocks, and a sector-rotation chart for the US and India.
 
-**Try it online:** [sahil1115.github.io/flipchart](https://sahil1115.github.io/flipchart/) is a preview where every page works. The pages that use Yahoo Finance (Correlation, Sector rotation, Performance, Monthly returns, Quant analysis, and Yahoo on the Chart tab) run there on generated sample prices, not real market data. The quick search and your saved stocks use sample prices there too. The home page shows a card for each of those pages with the question it answers, and each page opens with a worked example already loaded; the Monthly returns and Quant pages also have one-click sample stocks. Demo data, CSV imports, and Twelve Data or Alpha Vantage with your own key work as usual. Run FlipChart locally for real Yahoo prices.
+**Try it online:** [sahil1115.github.io/flipchart](https://sahil1115.github.io/flipchart/) is a preview where every page works. The pages that use Yahoo Finance (Correlation, Pair check, Sector rotation, Performance, Monthly returns, Quant analysis, and Yahoo on the Chart tab) run there on generated sample prices, not real market data. The quick search and your saved stocks use sample prices there too. The home page shows a card for each of those pages with the question it answers, and each page opens with a worked example already loaded; the Monthly returns and Quant pages also have one-click sample stocks. Demo data, CSV imports, and Twelve Data or Alpha Vantage with your own key work as usual. Run FlipChart locally for real Yahoo prices.
 
 ## Run locally
 
@@ -61,7 +61,7 @@ _Screenshot from live Yahoo Finance data on 12 December 2026. Values change with
 - Pan and zoom the chart, change the date range, and adjust calculation parameters below the workspace.
 - Export chart data as CSV.
 - Choose **Volatility**, then **Drawdown**, below the charts to see how far the price is below its highest close so far (0 at a new high), with the worst fall reached up to each bar. It is measured from the start of the loaded history, so load more history to include older peaks.
-- Choose **Correlation**, **Sector rotation** or **Performance** at the top for market-wide views. See [Market analysis](#market-analysis).
+- Choose **Correlation**, **Sector rotation** or **Performance** at the top for market-wide views; **Correlation** also holds the **Pair check** for two stocks. See [Market analysis](#market-analysis).
 - Choose **Monthly returns** at the top for a year-by-month grid of how a stock changed in each calendar month, with an average and an up-month share for every month of the year. It has its own stock search, separate from the chart. See [Monthly returns](#monthly-returns).
 - Choose **Quant analysis** at the top to work ten formulas out on one stock's returns: expected value, variance, a confidence interval for the average, volatility drag (Itô's lemma), Value at Risk, whether one day predicts the next (AR(1)), calm and wild spells (GARCH), the normal curve, and correlation and beta against an index. It also has its own stock search. See [Quant analysis](#quant-analysis).
 - Open **Settings** (the gear at the top right) to choose a theme: Glass Light, Soft Clay, Midnight Clay, Frosted Mono, Ocean Blue, Plum Noir, Notebook (ruled paper, handwriting and highlighter), or Terminal. The same menu changes the font and text size, picks the heatmap colors (blue and orange, or green and red), reduces visual effects, and resets preferences or clears the cache.
@@ -81,6 +81,30 @@ See how closely the largest stocks in an industry moved together. Pick a market 
 ![Correlation heatmap of ten NSE India banking stocks, with blue for positive and orange for negative correlation](assets/screenshots/correlation.png)
 
 _Screenshot from live Yahoo Finance data on 21 October 2026. Values change with the market._
+
+### Pair check
+
+Correlation says whether two stocks move together from day to day. The **Pair check** asks a different question: does the gap between their prices keep coming back, or can they drift apart and stay apart? Open **Correlation** and choose **Pair check** at the top of the page. Pick a country, type two tickers from the same market (one-click same-industry ideas are listed, and so are pairs from your saved stocks), choose one, two or three years of history and choose **Check the pair**.
+
+- **Are they tied together?** An Engle–Granger test on the gap, judged at the 1%, 5% and 10% levels. A pair is called tied when it passes at 5%. Many pairs whose daily returns correlate at 0.8 or 0.9 still fail it, and the page says so.
+- **The gap, today and before:** the gap in standard deviations over the whole period, with today's value, which stock is high against the other, and how often the gap has been at least this wide.
+- **How fast the gap closes:** its half-life in trading days, from treating the gap as an Ornstein–Uhlenbeck process.
+- **Did it hold all along?** The same test on each half of the period, because ties break.
+- **Hedge ratio:** how much a 1% move in the second stock went with in the first. A Kalman filter lets the ratio drift session by session, so you can see whether one ratio described the whole period.
+
+**Download pair CSV** saves both closes, the gap and the hedge ratio for every session.
+
+![Pair check of Mitsubishi UFJ (8306) against Sumitomo Mitsui (8316) over a year: tied together at the 5% level, the gap closing halfway in about 7 trading days and now +0.7 standard deviations, with a chart of the gap and cards for the test, the half-life and each half of the year](assets/screenshots/pair-check.png)
+
+_Screenshot from live Yahoo Finance data on 15 December 2026. Values change with the market._
+
+How it is calculated:
+
+- The hedge ratio comes from least squares of ln(first) on ln(second) over the sessions both stocks traded; the gap is what is left over.
+- The test is an augmented Dickey–Fuller test on the gap, with no constant and its lags chosen by AIC, against MacKinnon's 2010 critical values for two series. It gives the same statistic as Python's statsmodels `coint`.
+- The half-life is −ln 2 / ln(1 + b), where b is the slope of the gap's daily change on its previous level. For a pair that is not tied it is shown with a warning, because it is not reliable then.
+- The order of the two stocks matters a little, since the first is fitted against the second; **⇄** swaps them.
+- It describes the past only. It is not a trade signal and not financial advice.
 
 ### Sector rotation
 

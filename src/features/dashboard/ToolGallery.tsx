@@ -6,7 +6,7 @@ import { quadrantInfo } from '../../rotation/layout';
 import { hostedPreview } from '../../sample/preview';
 
 export type ToolPage =
-  'correlation' | 'rotation' | 'performance' | 'monthly' | 'quant';
+  'correlation' | 'pairs' | 'rotation' | 'performance' | 'monthly' | 'quant';
 
 interface Look {
   palette: HeatmapPalette;
@@ -27,7 +27,7 @@ export function ToolGallery({
     <section className="tool-gallery" aria-labelledby="tool-gallery-title">
       <div className="tool-gallery-heading">
         <p className="eyebrow">MARKET ANALYSIS</p>
-        <h2 id="tool-gallery-title">Five more ways to read a market</h2>
+        <h2 id="tool-gallery-title">Six more ways to read a market</h2>
         <p className="small">
           {hostedPreview
             ? 'Each page opens with a worked example on generated sample prices. Change the stocks and load again to explore.'
@@ -93,6 +93,14 @@ const tools: {
     Art: CorrelationArt,
   },
   {
+    page: 'pairs',
+    name: 'Pair check',
+    short: 'the pair check',
+    question: 'Do these two move as a pair?',
+    text: 'Whether the gap between two stocks keeps coming back, how fast it closes and how wide it is today.',
+    Art: PairArt,
+  },
+  {
     page: 'rotation',
     name: 'Sector rotation',
     short: 'sector rotation',
@@ -154,6 +162,43 @@ function CorrelationArt({ palette }: Look) {
           />
         )),
       )}
+    </svg>
+  );
+}
+
+/** A gap that wanders around zero inside its usual band. */
+const gapLine = Array.from({ length: 48 }, (_, step) => {
+  const slow = Math.sin(step * 0.42) * 0.9 + Math.sin(step * 1.3 + 1) * 0.35;
+  return Math.max(-2.3, Math.min(2.3, slow * 1.6));
+});
+
+function PairArt() {
+  const x = (step: number) => 6 + step * 4.95;
+  const y = (z: number) => 60 - z * 20;
+  const path = gapLine
+    .map(
+      (z, step) =>
+        `${step ? 'L' : 'M'}${x(step).toFixed(1)} ${y(z).toFixed(1)}`,
+    )
+    .join('');
+  return (
+    <svg viewBox={view}>
+      <rect className="tool-band" x={0} y={y(1)} width={240} height={40} />
+      <path className="tool-limit" d={`M0 ${y(2)}H240M0 ${y(-2)}H240`} />
+      <path className="tool-grid-line" d="M0 60H240" />
+      <path className="tool-gap" d={path} />
+      <circle
+        className="tool-ring tool-gap-end"
+        cx={x(gapLine.length - 1)}
+        cy={y(gapLine.at(-1)!)}
+        r={4}
+      />
+      <text className="tool-label" x={236} y={y(2) - 4} textAnchor="end">
+        +2σ
+      </text>
+      <text className="tool-label" x={236} y={y(-2) + 11} textAnchor="end">
+        −2σ
+      </text>
     </svg>
   );
 }

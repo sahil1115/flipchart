@@ -1,6 +1,7 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
-import type { PointerEvent, RefObject } from 'react';
+import { useId, useState } from 'react';
+import type { PointerEvent } from 'react';
 import { formatNumber, formatPercent, normalDensity } from '../../quant/quant';
+import { niceTicks, shortDate, useWidth } from './chart-kit';
 import type {
   ConfidenceInterval,
   HistogramBin,
@@ -10,37 +11,6 @@ import type {
   VolatilitySpells,
 } from '../../quant/quant';
 
-/** The element's width, clamped, so SVG text stays the same size on phones. */
-function useWidth(max: number): [RefObject<HTMLDivElement | null>, number] {
-  const host = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(max);
-  useLayoutEffect(() => {
-    const node = host.current;
-    if (!node) return;
-    const update = () =>
-      setWidth(Math.round(Math.min(max, Math.max(280, node.clientWidth))));
-    update();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(update);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [max]);
-  return [host, width];
-}
-
-/** Round tick values covering [low, high]. */
-function niceTicks(low: number, high: number, count = 5) {
-  if (!(high > low)) return [low];
-  const raw = (high - low) / count;
-  const power = 10 ** Math.floor(Math.log10(raw));
-  const step =
-    [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= raw) ??
-    10 * power;
-  const ticks: number[] = [];
-  for (let v = Math.ceil(low / step) * step; v <= high + step * 1e-9; v += step)
-    ticks.push(Math.abs(v) < step * 1e-9 ? 0 : v);
-  return ticks;
-}
 const tickLabel = (value: number, step: number) =>
   `${formatNumber(value, step < 0.1 ? 2 : step < 1 ? 1 : 0)}%`;
 
@@ -322,14 +292,6 @@ export function ReturnScatter({
     </div>
   );
 }
-
-const shortDate = (date: string, withDay = true) =>
-  new Intl.DateTimeFormat('en-GB', {
-    ...(withDay ? { day: 'numeric' } : {}),
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${date}T00:00:00Z`));
 
 interface LabelledLine {
   key: string;

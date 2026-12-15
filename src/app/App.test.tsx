@@ -167,7 +167,7 @@ it('opens each analysis page from the home gallery without fetching', () => {
   try {
     render(<App repository={repository()} />);
     const gallery = screen.getByRole('region', {
-      name: 'Five more ways to read a market',
+      name: 'Six more ways to read a market',
     });
     expect(
       within(gallery)
@@ -175,6 +175,7 @@ it('opens each analysis page from the home gallery without fetching', () => {
         .map((link) => link.getAttribute('href')),
     ).toEqual([
       '#correlation',
+      '#pairs',
       '#rotation',
       '#performance',
       '#monthly',
