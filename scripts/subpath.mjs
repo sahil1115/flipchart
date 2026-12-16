@@ -83,9 +83,12 @@ try {
   const preview = page.getByRole('note');
   await expect(preview).toContainText('This is just a preview.');
   await expect(preview).toContainText(
-    'Correlation, Pair check, Sector rotation',
+    'Every page works, on generated sample prices instead of real market data.',
   );
-  await expect(preview).toContainText('generated sample prices');
+  // The hero's live chart is Apple on sample prices, made in the browser.
+  const hero = page.locator('.hero-chart');
+  await expect(hero).toContainText('Apple Inc. (sample prices)');
+  await expect(hero.locator('.hero-candles > g')).toHaveCount(126);
   await expect(
     preview.getByRole('link', { name: 'Run FlipChart locally' }),
   ).toHaveAttribute(
@@ -313,6 +316,15 @@ try {
   await expect(online.getByTestId('performance-card')).toContainText(
     'each in its own currency',
   );
+  await online.goto('http://127.0.0.1:4174/flipchart/');
+  // The hero's button opens the full Apple chart, still on sample prices.
+  await online
+    .locator('.hero-chart')
+    .getByRole('button', { name: /Open the full Apple chart/ })
+    .click();
+  await expect(
+    online.getByRole('region', { name: 'Dataset summary' }),
+  ).toContainText('AAPL');
   assert.deepEqual(relayRequests, []);
   assert.deepEqual(errors, []);
   console.log(

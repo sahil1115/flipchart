@@ -56,6 +56,7 @@ import { TwelveDataProvider } from '../providers/twelve-data';
 import { YahooFinanceProvider } from '../providers/yahoo-finance';
 import type { ConnectedProvider } from '../providers/twelve-data';
 import { historyRequest, LiveSession } from '../providers/live-session';
+import { popularStocks } from '../components/popular-stocks';
 import { ProviderError } from '../providers/types';
 import type { HistoryRequest } from '../providers/types';
 import { useDashboard } from '../state/dashboard';
@@ -401,6 +402,19 @@ export function App({
             detail: 'Choose one to chart it, or get their latest prices below.',
           })
       : null;
+  /** A first visit: no saved stocks, no chart, so the hero is the title. */
+  const firstVisit = atHome && !summary;
+  /**
+   * The home page's live chart needs no request: the bundled demo locally,
+   * where nothing is fetched until you choose, or Apple's sample prices,
+   * generated in the browser, in the hosted preview.
+   */
+  const previewStock = popularStocks[0]!.listing;
+  const loadPreview = useCallback(async () => {
+    if (!hostedPreview) return loadDemo();
+    const session = new LiveSession(new YahooFinanceProvider());
+    return session.load(yearRequest(previewStock, session, 0));
+  }, [previewStock]);
   const source: {
     name: string;
     symbol: string | null;
@@ -752,39 +766,39 @@ export function App({
         />
         <main id="workspace" tabIndex={-1}>
           <PwaControls />
-          <div className="workspace-heading">
-            <div>
-              <p className="eyebrow">
-                {summary ? 'YOUR STOCKS' : 'YOUR MARKET WORKSPACE'}
-              </p>
-              <h1>
-                {summary
-                  ? summary.headline
-                  : dataset
-                    ? 'Price, in perspective.'
-                    : 'Start with a clearer view.'}
-              </h1>
-              <p className="intro">
-                {summary
-                  ? summary.detail
-                  : 'Chart a stock, then see what moves with it, which sectors lead and how risky it is, all worked out in your browser.'}
-              </p>
+          {/* A first visit opens on the hero, whose title is the page title. */}
+          {!firstVisit && (
+            <div className="workspace-heading">
+              <div>
+                <p className="eyebrow">
+                  {summary ? 'YOUR STOCKS' : 'YOUR MARKET WORKSPACE'}
+                </p>
+                <h1>
+                  {summary
+                    ? summary.headline
+                    : dataset
+                      ? 'Price, in perspective.'
+                      : 'Start with a clearer view.'}
+                </h1>
+                <p className="intro">
+                  {summary
+                    ? summary.detail
+                    : 'Chart a stock, then see what moves with it, which sectors lead and how risky it is, all worked out in your browser.'}
+                </p>
+              </div>
+              {!summary && (
+                <span className="phase-badge">
+                  Prices · volume · independent calculations
+                </span>
+              )}
             </div>
-            {!summary && (
-              <span className="phase-badge">
-                Prices · volume · independent calculations
-              </span>
-            )}
-          </div>
+          )}
           {/* The GitHub Pages copy is static, so it has no Yahoo relay. */}
           {hostedPreview && (
             <div className="notice" role="note">
               <span>
-                <strong>This is just a preview.</strong> Every page works here,
-                but the Yahoo Finance pages (Correlation, Pair check, Sector
-                rotation, Performance, Monthly returns, Quant analysis, and
-                Yahoo stocks on the Chart tab) use generated sample prices, not
-                real market data.{' '}
+                <strong>This is just a preview.</strong> Every page works, on
+                generated sample prices instead of real market data.{' '}
                 <a
                   href="https://github.com/sahil1115/flipchart#run-locally"
                   target="_blank"
@@ -913,6 +927,14 @@ export function App({
                   onRefresh: () =>
                     quoteStore.request(yahooStocks, warmupBars, true),
                   onCompare: () => enterPage('performance'),
+                }}
+                preview={{
+                  load: loadPreview,
+                  onOpen: () =>
+                    void (hostedPreview ? chartStock(previewStock) : tryDemo()),
+                  openLabel: hostedPreview
+                    ? `Open the full ${popularStocks[0]!.label} chart`
+                    : 'Open the full demo chart',
                 }}
                 palette={preference.heatmapPalette}
                 dark={theme.colorScheme === 'dark'}

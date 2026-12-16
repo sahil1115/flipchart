@@ -41,7 +41,9 @@ _Screenshot from live Yahoo Finance data on 15 December 2026. Values change with
 
 - Type a company or ticker into **Chart any stock** on the home page, or into the search at the top of every page (press `/` to jump to it), and choose a match. The Chart page opens with a year of daily Yahoo Finance prices, plus the extra history the indicators need. One search covers the US, India, the UK, Hong Kong and Japan, and the home page has one-click popular stocks. No key or provider setup is needed; see [Connect market data](#connect-market-data) for how Yahoo is reached.
 
-![The FlipChart home page: a search for HSBC lists its New York, Hong Kong and London listings, beside Try Demo, Import CSV and Connect Provider](assets/screenshots/quick-chart.png)
+- The home page opens on a live chart beside the search, so you see what FlipChart draws before choosing anything: six months of daily candles with volume and a 20-day average. Hover or tap to read any day's open, high, low, close and volume, switch between 3M, 6M and 1Y, and choose **Open the full demo chart** to go straight to the Chart page. Run locally it shows the bundled demo stock, so nothing is fetched; the online preview shows Apple on sample prices. **Try Demo**, **Import CSV** and **Connect Provider** sit under the search.
+
+![The FlipChart home page: a search for HSBC lists its New York, Hong Kong and London listings, beside a live chart of the demo stock with candles, volume and a 20-day average](assets/screenshots/quick-chart.png)
 
 - The Chart page opens with the stock at a glance: the price and its change, where it sits in its 52-week range, and its return over 1 week to 1 year. Below the chart, a short reading says in plain English how the price compares with its averages, its recent gains and falls, its 52-week high and its usual volatility.
 - Two cards beside that reading preview the same stock on other pages: its months as a heatmap, and how bad its worst days were. Choose **Open Monthly returns** or **Open Quant analysis** to see the full page with the stock already loaded; a longer history is one more click there.

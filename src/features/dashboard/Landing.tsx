@@ -3,8 +3,9 @@ import type { ComponentProps } from 'react';
 import { GlassPanel } from '../../components/GlassPanel';
 import { SymbolSearch } from '../../components/SymbolSearch';
 import type { HeatmapPalette } from '../../correlation/heatmap';
-import type { Listing } from '../../data/types';
+import type { Dataset, Listing } from '../../data/types';
 import { hostedPreview } from '../../sample/preview';
+import { HeroChart } from './HeroChart';
 import { StockBoard } from './StockBoard';
 import type { RemovedStock } from './StockBoard';
 import { ToolGallery } from './ToolGallery';
@@ -18,6 +19,7 @@ export function Landing({
   cancelSearch,
   onChoose,
   board,
+  preview,
   palette = 'blue-orange',
   dark = false,
 }: {
@@ -32,6 +34,12 @@ export function Landing({
     ComponentProps<typeof StockBoard>,
     'search' | 'cancelSearch' | 'onChart' | 'removed' | 'onRemoved'
   >;
+  /** The live chart beside the search: data needing no request, and its opener. */
+  preview?: {
+    load: () => Promise<Dataset>;
+    onOpen: () => void;
+    openLabel: string;
+  };
   palette?: HeatmapPalette;
   dark?: boolean;
 }) {
@@ -52,12 +60,19 @@ export function Landing({
   return (
     <>
       {returning && stocks}
-      <GlassPanel className="welcome-panel">
+      <GlassPanel
+        className={`welcome-panel hero-panel${preview ? ' has-preview' : ''}`}
+      >
         <div className="welcome-copy">
           <span className="badge">
             {hostedPreview ? 'SAMPLE PRICES · NO KEY' : 'NO KEY NEEDED'}
           </span>
-          <h2>Chart any stock in seconds.</h2>
+          {/* A first visit has no page title above, so this is the title. */}
+          {returning ? (
+            <h2>Chart any stock in seconds.</h2>
+          ) : (
+            <h1>Chart any stock in seconds.</h1>
+          )}
           <p>
             Search the US, India, the UK, Hong Kong and Japan, then explore a
             year of daily candles, volume and 15 indicators.
@@ -73,51 +88,42 @@ export function Landing({
               ? 'This preview charts generated sample prices. Run FlipChart locally for real Yahoo Finance prices.'
               : 'Daily prices from Yahoo Finance (unofficial) · fetched only when you choose a stock'}
           </p>
-        </div>
-        <div className="entry-grid">
-          <div className="entry-item">
-            <span className="entry-icon" aria-hidden="true">
-              ↗
-            </span>
-            <div className="entry-text">
-              <h3>Explore the demo</h3>
-              <p>780 days of an imaginary stock, made in your browser.</p>
-            </div>
-            <div className="entry-action">
-              <button onClick={onDemo}>
-                Try Demo <span aria-hidden="true">→</span>
-              </button>
-            </div>
-          </div>
-          <div className="entry-item">
-            <span className="entry-icon" aria-hidden="true">
-              ↥
-            </span>
-            <div className="entry-text">
-              <h3>Bring your own data</h3>
-              <p>Explore a local OHLCV file.</p>
-            </div>
-            <div className="entry-action">
-              <button onClick={onImport}>
-                Import CSV <span aria-hidden="true">→</span>
-              </button>
-            </div>
-          </div>
-          <div className="entry-item">
-            <span className="entry-icon" aria-hidden="true">
-              ⌁
-            </span>
-            <div className="entry-text">
-              <h3>Connect a provider</h3>
-              <p>Use your own Twelve Data or Alpha Vantage key.</p>
-            </div>
-            <div className="entry-action">
-              <button onClick={onProvider}>
-                Connect Provider <span aria-hidden="true">→</span>
-              </button>
-            </div>
+          <div
+            className="hero-ways"
+            role="group"
+            aria-label="Other ways to start"
+          >
+            <span className="small">Or start another way:</span>
+            <button
+              type="button"
+              onClick={onDemo}
+              title="780 days of an imaginary stock, made in your browser"
+            >
+              <span aria-hidden="true">↗</span> Try Demo
+            </button>
+            <button
+              type="button"
+              onClick={onImport}
+              title="Explore a local OHLCV file"
+            >
+              <span aria-hidden="true">↥</span> Import CSV
+            </button>
+            <button
+              type="button"
+              onClick={onProvider}
+              title="Use your own Twelve Data or Alpha Vantage key"
+            >
+              <span aria-hidden="true">⌁</span> Connect Provider
+            </button>
           </div>
         </div>
+        {preview && (
+          <HeroChart
+            load={preview.load}
+            onOpen={preview.onOpen}
+            openLabel={preview.openLabel}
+          />
+        )}
       </GlassPanel>
       {!returning && stocks}
       <ToolGallery palette={palette} dark={dark} onOpen={onOpen} />

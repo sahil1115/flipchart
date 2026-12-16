@@ -268,8 +268,8 @@ export function SymbolSearch({
           <button
             type="button"
             className="primary symbol-search-go"
-            disabled={!text}
-            onClick={() => void submit()}
+            // Never greyed out: with nothing typed it puts you in the box.
+            onClick={() => (text ? void submit() : input.current?.focus())}
           >
             Chart it
           </button>

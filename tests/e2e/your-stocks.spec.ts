@@ -71,7 +71,10 @@ for (const width of [375, 820, 1440])
     await page.goto('/');
     // A first visit starts by charting and asks for nothing.
     await expect(
-      page.getByRole('heading', { name: 'Start with a clearer view.' }),
+      page.getByRole('heading', {
+        level: 1,
+        name: 'Chart any stock in seconds.',
+      }),
     ).toBeVisible();
     expect(state.histories).toEqual([]);
     await page

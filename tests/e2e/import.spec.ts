@@ -130,7 +130,10 @@ for (const width of [375, 768, 1440]) {
       .getByRole('button', { name: 'Delete dataset OWN import' })
       .click();
     await expect(
-      page.getByRole('heading', { name: 'Start with a clearer view.' }),
+      page.getByRole('heading', {
+        level: 1,
+        name: 'Chart any stock in seconds.',
+      }),
     ).toBeVisible();
     await expect(
       page.getByRole('region', { name: 'Recent datasets and listings' }),

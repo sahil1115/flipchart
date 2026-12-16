@@ -12,7 +12,10 @@ for (const width of [375, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto('/');
     await expect(
-      page.getByRole('heading', { name: 'Start with a clearer view.' }),
+      page.getByRole('heading', {
+        level: 1,
+        name: 'Chart any stock in seconds.',
+      }),
     ).toBeVisible();
     expect(
       await page.evaluate(

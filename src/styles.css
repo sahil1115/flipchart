@@ -6064,3 +6064,284 @@ html .pair-controls .pair-swap {
   color: var(--on-accent);
   background: var(--accent);
 }
+
+/* Home hero: one title, the search, and a live chart of a stock beside it. */
+.welcome-panel.hero-panel.has-preview {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  align-items: center;
+  gap: 40px;
+  padding: 36px 40px;
+}
+.hero-panel .welcome-copy h1,
+.hero-panel .welcome-copy h2 {
+  margin: 16px 0 12px;
+  font-size: calc(42px * var(--text-scale, 1));
+  font-weight: 750;
+  letter-spacing: -1.4px;
+  line-height: 1.06;
+}
+.hero-panel .welcome-copy > p:not(.small) {
+  font-size: calc(15px * var(--text-scale, 1));
+  line-height: 1.55;
+}
+.hero-ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.hero-ways .small {
+  margin: 0 4px 0 0;
+}
+html .hero-ways button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.hero-ways button span {
+  color: var(--accent);
+  font-weight: 700;
+}
+.hero-chart {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 18px 20px 16px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface-opaque);
+  box-shadow: var(--shadow);
+}
+.hero-chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.hero-chart-name,
+.hero-chart-price {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.hero-chart-name strong {
+  overflow: hidden;
+  font-size: calc(15px * var(--text-scale, 1));
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hero-chart-name span {
+  color: var(--muted-text);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.hero-chart-price {
+  text-align: right;
+}
+.hero-chart-price strong {
+  font-size: calc(22px * var(--text-scale, 1));
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.4px;
+}
+.hero-chart-price span {
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 650;
+  white-space: nowrap;
+}
+.hero-chart-price .is-up {
+  color: var(--positive);
+}
+.hero-chart-price .is-down {
+  color: var(--negative);
+}
+.hero-chart-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.hero-chart-tools .segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-elevated);
+}
+html .hero-chart-tools .segmented button {
+  min-height: 28px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted-text);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+html .hero-chart-tools .segmented button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
+}
+.hero-tag {
+  fill: var(--text);
+}
+.hero-chart-plot .hero-tag-text {
+  fill: var(--surface-opaque);
+  font-size: calc(10px * var(--text-scale, 1));
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+/* With no page title above it, the hero keeps the title's breathing room. */
+.workspace-view > .hero-panel:first-child {
+  margin-top: 32px;
+}
+.hero-chart-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hero-key-line {
+  display: inline-block;
+  width: 16px;
+  border-top: 2px solid var(--accent);
+}
+.hero-chart-plot {
+  min-width: 0;
+}
+.hero-chart-plot svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  cursor: crosshair;
+  touch-action: pan-y;
+  animation: hero-in 420ms ease-out;
+}
+.hero-grid line {
+  stroke: var(--border);
+}
+.hero-grid text,
+.hero-date {
+  fill: var(--muted-text);
+  font-size: calc(10px * var(--text-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+.hero-candles .up line {
+  stroke: var(--positive);
+}
+.hero-candles .up rect {
+  fill: var(--positive);
+}
+.hero-candles .down line {
+  stroke: var(--negative);
+}
+.hero-candles .down rect {
+  fill: var(--negative);
+}
+.hero-volume rect {
+  opacity: 0.3;
+}
+.hero-volume .up {
+  fill: var(--positive);
+}
+.hero-volume .down {
+  fill: var(--negative);
+}
+.hero-average {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: hero-draw 1100ms ease-out;
+}
+.hero-cross line {
+  stroke: var(--muted-text);
+  stroke-dasharray: 3 3;
+}
+.hero-last {
+  fill: var(--accent);
+  stroke: var(--surface-opaque);
+  stroke-width: 2;
+}
+.hero-chart-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 16px;
+}
+.hero-readout {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.hero-readout strong {
+  color: var(--text);
+}
+.hero-chart-loading {
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  min-height: 340px;
+}
+.hero-chart-loading .skeleton {
+  width: 100%;
+  height: 280px;
+}
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes hero-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-chart-plot svg,
+  .hero-average {
+    animation: none;
+  }
+}
+html[data-reduced-effects='true'] .hero-chart-plot svg,
+html[data-reduced-effects='true'] .hero-average {
+  animation: none;
+}
+.symbol-search-go:disabled {
+  opacity: 0.55;
+}
+@media (max-width: 1180px) {
+  .welcome-panel.hero-panel.has-preview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding: 30px;
+  }
+}
+@media (max-width: 600px) {
+  .welcome-panel.hero-panel.has-preview {
+    padding: 22px 18px;
+  }
+  .hero-panel .welcome-copy h1,
+  .hero-panel .welcome-copy h2 {
+    font-size: calc(31px * var(--text-scale, 1));
+    letter-spacing: -0.9px;
+  }
+  .hero-chart {
+    padding: 14px 12px 12px;
+  }
+  .hero-chart-foot .primary {
+    width: 100%;
+  }
+}
