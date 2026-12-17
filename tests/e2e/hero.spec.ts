@@ -56,10 +56,26 @@ for (const width of [375, 1024, 1440])
     // Nothing is fetched: the preview is the bundled demo.
     expect(relay).toEqual([]);
 
+    // The readout changes with every day, but the button beside it never
+    // moves, so it can be clicked straight from the chart.
+    const open = hero.getByRole('button', { name: /Open the full demo chart/ });
+    const place = () =>
+      open.evaluate((node) => {
+        const rect = node.getBoundingClientRect();
+        return [Math.round(rect.x), Math.round(rect.y + scrollY)];
+      });
+    const resting = await place();
+    for (const share of [0.05, 0.5, 0.95]) {
+      await plot.hover({
+        position: { x: box.width * share, y: box.height / 2 },
+      });
+      expect(await place()).toEqual(resting);
+    }
+    await page.mouse.move(0, 0);
+    expect(await place()).toEqual(resting);
+
     // One click opens the full chart.
-    await hero
-      .getByRole('button', { name: /Open the full demo chart/ })
-      .click();
+    await open.click();
     await expect(
       page.getByRole('region', { name: 'Dataset summary' }),
     ).toContainText('FLIP');

@@ -6119,6 +6119,7 @@ html .hero-ways button {
   border-radius: 20px;
   background: var(--surface-opaque);
   box-shadow: var(--shadow);
+  container-type: inline-size;
 }
 .hero-chart-head {
   display: flex;
@@ -6274,16 +6275,29 @@ html .hero-chart-tools .segmented button[aria-pressed='true'] {
   stroke: var(--surface-opaque);
   stroke-width: 2;
 }
+/* The readout changes with every hovered day, so it gets a column of its
+   own and the button is pinned to the top of its row: the readout's text
+   can never move the button. */
 .hero-chart-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: 10px 16px;
 }
 .hero-readout {
+  align-self: center;
   margin: 0;
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
+}
+@container (max-width: 520px) {
+  .hero-chart-foot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero-chart-foot .primary {
+    order: -1;
+    width: 100%;
+  }
 }
 .hero-readout strong {
   color: var(--text);
@@ -6340,9 +6354,6 @@ html[data-reduced-effects='true'] .hero-average {
   }
   .hero-chart {
     padding: 14px 12px 12px;
-  }
-  .hero-chart-foot .primary {
-    width: 100%;
   }
 }
 
