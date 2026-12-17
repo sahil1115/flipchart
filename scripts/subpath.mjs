@@ -264,6 +264,10 @@ try {
   await expect(
     online.getByText('Apple Inc. (sample prices)').first(),
   ).toBeVisible();
+  // The stop and target tester runs on the sample highs and lows too.
+  await expect(
+    online.getByTestId('quant-stops').getByTestId('quant-stop-hit'),
+  ).toContainText('against 33.3% to break even');
   // A sample stock from another market replaces the example.
   await online
     .getByRole('group', { name: 'Sample stocks' })

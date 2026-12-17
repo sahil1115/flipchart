@@ -6345,3 +6345,82 @@ html[data-reduced-effects='true'] .hero-average {
     width: 100%;
   }
 }
+
+/* Stop and target tester on the Quant analysis page */
+.stop-controls {
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, 170px), max-content)
+  );
+}
+.stop-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+.stop-controls .stop-input input {
+  width: 96px;
+}
+.stop-band.stop-target,
+.stop-exit-target {
+  fill: var(--positive);
+}
+.stop-band.stop-stop,
+.stop-band.stop-both,
+.stop-exit-stop,
+.stop-exit-both {
+  fill: var(--negative);
+}
+.stop-band.stop-both {
+  opacity: 0.5;
+}
+.stop-band.stop-timeout {
+  fill: var(--muted-text);
+  opacity: 0.45;
+}
+.stop-band.stop-open {
+  fill: var(--border);
+}
+.stop-exit-timeout {
+  fill: var(--muted-text);
+}
+.stop-exit {
+  stroke: var(--surface-opaque);
+  stroke-width: 2;
+}
+.stop-window {
+  fill: var(--accent);
+  opacity: 0.07;
+}
+.stop-level {
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.stop-level-target {
+  stroke: var(--positive);
+}
+.stop-level-stop {
+  stroke: var(--negative);
+}
+.quant-key.stop-key {
+  height: 10px;
+  border-radius: 2px;
+}
+.stop-key.stop-target {
+  background: var(--positive);
+}
+.stop-key.stop-stop {
+  background: var(--negative);
+}
+.stop-key.stop-both {
+  background: var(--negative);
+  opacity: 0.5;
+}
+.stop-key.stop-timeout {
+  background: var(--muted-text);
+  opacity: 0.45;
+}
+.stop-key.stop-open {
+  background: var(--border);
+}

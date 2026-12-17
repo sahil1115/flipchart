@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Papa from 'papaparse';
 import { GlassPanel } from '../../components/GlassPanel';
 import { StockPicker } from '../../components/StockPicker';
-import type { Dataset, TradingDate } from '../../data/types';
+import type { Candle, Dataset, TradingDate } from '../../data/types';
 import { downloadText } from '../../import-export/export';
 import { benchmarks } from '../../performance/performance';
 import { LiveSession } from '../../providers/live-session';
@@ -42,6 +42,16 @@ import type {
   ReturnStatistics,
   RiskLevel,
 } from '../../quant/quant';
+import {
+  StopError,
+  holdingLimits,
+  stopRange,
+  stopTest,
+  targetRange,
+} from '../../quant/stops';
+import type { StopTest } from '../../quant/stops';
+import { StopChart } from './StopChart';
+import { outcomeWords } from './stop-words';
 import {
   GrowthLines,
   IntervalBar,
@@ -103,9 +113,10 @@ export function QuantPage({
         <div>
           <h2 id="quant-title">Quant analysis</h2>
           <p className="small">
-            Ten formulas from quant finance, worked out on one stock&apos;s
+            Twelve formulas from quant finance, worked out on one stock&apos;s
             returns: expected value, variance, a confidence interval, Itô&apos;s
-            lemma, Value at Risk, AR(1), GARCH, the normal curve, correlation
+            lemma, Value at Risk, AR(1), GARCH, gambler&apos;s ruin and optional
+            stopping (a stop and target tester), the normal curve, correlation
             and least squares. Choose a stock here; it is separate from the
             Chart tab.
           </p>
@@ -353,6 +364,11 @@ function QuantResults({ dataset }: { dataset: Dataset }) {
               />
               <AutoregressionCard stats={stats} noun={noun} />
               <SpellsCard stats={stats} noun={noun} />
+              <StopCard
+                candles={stockCheck.candles}
+                today={today}
+                symbol={symbol}
+              />
               <DistributionCard stats={stats} noun={noun} period={period} />
               <IndexCard
                 symbol={symbol}
@@ -377,9 +393,11 @@ function QuantResults({ dataset }: { dataset: Dataset }) {
               reads the 1-in-20 and 1-in-100 returns off the history,
               interpolating between neighbours. The AR(1) range allows for
               volatility that changes over time, and the GARCH card sets its
-              weights (0.06 and 0.94) rather than fitting them. The unfinished
-              current {noun[0]} is left out. Past statistics describe this
-              history only; they are not forecasts and not financial advice.
+              weights (0.06 and 0.94) rather than fitting them. The stop and
+              target tester always uses daily highs and lows, whatever the
+              return period, and is not a trading signal. The unfinished current{' '}
+              {noun[0]} is left out. Past statistics describe this history only;
+              they are not forecasts and not financial advice.
             </p>
           </>
         )
@@ -910,6 +928,265 @@ function SpellsCard({
             </div>
           </div>
         </>
+      )}
+    </Card>
+  );
+}
+
+const holdingSpans: Record<number, string> = {
+  252: '1 year',
+  63: '3 months',
+  21: '1 month',
+};
+const holdingLabel = (limit: number | null) =>
+  limit === null
+    ? 'Until one is reached'
+    : `Up to ${holdingSpans[limit] ?? `${limit} sessions`}`;
+const levelText = (value: number) =>
+  `${Number.isInteger(value) ? value : formatNumber(value, 1)}%`;
+
+/**
+ * Gambler's ruin and optional stopping: buy at every close with a target
+ * above and a stop below, and see which the daily highs and lows reached
+ * first. Always on daily sessions, whatever the return period.
+ */
+function StopCard({
+  candles,
+  today,
+  symbol,
+}: {
+  candles: readonly Candle[];
+  today: string;
+  symbol: string;
+}) {
+  const [targetText, setTargetText] = useState('10');
+  const [stopText, setStopText] = useState('5');
+  const [limit, setLimit] = useState<number | null>(null);
+  const target = Number(targetText);
+  const stop = Number(stopText);
+  const outcome = useMemo(():
+    | { test: StopTest; error?: undefined }
+    | { test?: undefined; error: string } => {
+    if (targetText.trim() === '' || stopText.trim() === '')
+      return { error: 'Enter a target and a stop, in percent.' };
+    try {
+      return { test: stopTest(candles, { target, stop, limit }, today) };
+    } catch (failure) {
+      if (failure instanceof StopError) return { error: failure.message };
+      throw failure;
+    }
+  }, [candles, target, stop, limit, today, targetText, stopText]);
+  const test = outcome.test;
+  const percent = (value: number, digits = 1) =>
+    formatPercent(value, digits, false);
+  const signed = (value: number, digits = 2) => formatPercent(value, digits);
+  const days = (value: number) =>
+    `${formatNumber(value, value < 10 ? 1 : 0)} ${value === 1 ? 'session' : 'sessions'}`;
+
+  function downloadTrades() {
+    if (!test) return;
+    const csv = Papa.unparse(
+      {
+        fields: [
+          'Entry date',
+          'Entry close',
+          `Target (+${test.rule.target}%)`,
+          `Stop (−${test.rule.stop}%)`,
+          'Exit date',
+          'Sessions',
+          'Outcome',
+          'Exit price',
+          'Result %',
+        ],
+        data: test.trades.map((trade) => [
+          trade.entry,
+          trade.price,
+          Number((trade.price * (1 + test.rule.target / 100)).toFixed(6)),
+          Number((trade.price * (1 - test.rule.stop / 100)).toFixed(6)),
+          trade.exit,
+          trade.sessions,
+          `${outcomeWords[trade.outcome]}${trade.gap ? ' (opened past the level)' : ''}`,
+          Number((trade.price * (1 + trade.result / 100)).toFixed(6)),
+          Number(trade.result.toFixed(6)),
+        ]),
+      },
+      { newline: '\r\n' },
+    );
+    downloadText(
+      csv,
+      `flipchart-${symbol}-target-${test.rule.target}-stop-${test.rule.stop}-${test.sessions.at(-1)!.date}.csv`,
+      'text/csv;charset=utf-8',
+    );
+  }
+
+  const verdict = (test: StopTest) => {
+    const { hitRate, fair, average, driftAlone, averageSessions } = test;
+    const first =
+      hitRate === null
+        ? `No trade reached either level within ${days(test.rule.limit ?? 0)}.`
+        : `The target came first in ${percent(hitRate)} of the trades that reached a level, ${
+            Math.abs(hitRate - fair) < 1
+              ? 'close to'
+              : hitRate > fair
+                ? 'more than'
+                : 'less than'
+          } the ${percent(fair)} needed to break even.`;
+    return `${first} Trades averaged ${signed(average)} over about ${days(averageSessions)}; the stock's own drift gives about ${signed(driftAlone)} over that time.`;
+  };
+
+  return (
+    <Card
+      id="stops"
+      tag="Gambler's ruin · Optional stopping"
+      title="Stop or target: which comes first?"
+      wide
+      formula={
+        <>
+          P(target first) = <i>B</i> / (<i>A</i> + <i>B</i>), E[result] = 0
+        </>
+      }
+    >
+      <div className="correlation-controls quant-controls stop-controls">
+        <label>
+          Target above (A)
+          <span className="stop-input">
+            <input
+              type="number"
+              inputMode="decimal"
+              min={targetRange[0]}
+              max={targetRange[1]}
+              step={0.5}
+              value={targetText}
+              aria-label="Target above the entry, percent"
+              onChange={(event) => setTargetText(event.target.value)}
+            />
+            %
+          </span>
+        </label>
+        <label>
+          Stop below (B)
+          <span className="stop-input">
+            <input
+              type="number"
+              inputMode="decimal"
+              min={stopRange[0]}
+              max={stopRange[1]}
+              step={0.5}
+              value={stopText}
+              aria-label="Stop below the entry, percent"
+              onChange={(event) => setStopText(event.target.value)}
+            />
+            %
+          </span>
+        </label>
+        <label>
+          Hold
+          <select
+            aria-label="Holding limit"
+            value={limit ?? ''}
+            onChange={(event) =>
+              setLimit(event.target.value ? Number(event.target.value) : null)
+            }
+          >
+            {holdingLimits.map((value) => (
+              <option key={value ?? 'none'} value={value ?? ''}>
+                {holdingLabel(value)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {outcome.error ? (
+        <p role="alert">{outcome.error}</p>
+      ) : (
+        test && (
+          <>
+            <p className="quant-figure" data-testid="quant-stop-hit">
+              {test.hitRate === null ? '–' : percent(test.hitRate)}
+              <span>
+                {' '}
+                target first, against {percent(test.fair)} to break even ·
+                buying at each of {count(test.trades.length + test.open)} closes
+              </span>
+            </p>
+            <div className="quant-split">
+              <div>
+                <StopChart test={test} />
+              </div>
+              <div>
+                <Facts
+                  rows={[
+                    ['Trades finished', count(test.trades.length)],
+                    [
+                      outcomeWords.target,
+                      `${count(test.counts.target)} · ${levelText(test.rule.target)} each`,
+                    ],
+                    [
+                      outcomeWords.stop,
+                      `${count(test.counts.stop)}${test.stopGaps ? ` · ${count(test.stopGaps)} opened below it` : ''}`,
+                    ],
+                    [`${outcomeWords.both} (as stop)`, count(test.counts.both)],
+                    ...(test.rule.limit !== null
+                      ? ([
+                          [
+                            `${outcomeWords.timeout}, sold at the close`,
+                            count(test.counts.timeout),
+                          ],
+                        ] as [string, string][])
+                      : []),
+                    ['Still open, too recent', count(test.open)],
+                    ['Break-even, B / (A + B)', percent(test.fair)],
+                    [
+                      "With this stock's drift",
+                      test.drifted === null ? '–' : percent(test.drifted),
+                    ],
+                    ['Average result per trade', signed(test.average)],
+                    [
+                      `Drift alone, ${days(test.averageSessions)}`,
+                      `≈ ${signed(test.driftAlone)}`,
+                    ],
+                    [
+                      'One at a time',
+                      `${count(test.inTurn.trades)} trades, ${signed(test.inTurn.growth, 1)}`,
+                    ],
+                    [
+                      'Worst trade',
+                      `${signed(test.worst.result, 1)} · ${dateText(test.worst.entry)}`,
+                    ],
+                  ]}
+                />
+              </div>
+            </div>
+            <p className="quant-explain" data-testid="quant-stop-verdict">
+              {verdict(test)}
+            </p>
+            <div className="quant-below">
+              <p className="quant-explain">
+                <strong>Gambler&apos;s ruin:</strong> if the price were a fair
+                coin, the target {levelText(test.rule.target)} up would come
+                before the stop {levelText(test.rule.stop)} down{' '}
+                {percent(test.fair)} of the time, exactly the rate at which wins
+                pay for losses. A wide target with a tight stop hits less often
+                but pays more each time. &ldquo;With this stock&apos;s
+                drift&rdquo; redoes the sum for a random walk with {symbol}
+                &apos;s average daily move and volatility.
+              </p>
+              <p className="quant-explain">
+                <strong>Optional stopping:</strong> no choice of levels can make
+                a fair game pay. Over time, results average the drift times the
+                time held, whatever the stop and target; the levels only change
+                how wins and losses are spread. Trades start at every close, so
+                they overlap; &ldquo;One at a time&rdquo; buys again only after
+                each exit.
+              </p>
+            </div>
+            <div className="provider-actions quant-actions">
+              <button type="button" onClick={downloadTrades}>
+                Download trades CSV
+              </button>
+            </div>
+          </>
+        )
       )}
     </Card>
   );

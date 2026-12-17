@@ -181,6 +181,7 @@ test('loads a stock with its index and works out each formula', async ({
     'risk',
     'autoregression',
     'garch',
+    'stops',
     'distribution',
   ])
     await expect(page.getByTestId(`quant-${id}`)).toBeVisible();
@@ -377,6 +378,104 @@ test('downloads the returns with the matching index returns', async ({
   expect(values.at(-1)![0]).toBe('2025-01-14');
 });
 
+test('tests a stop and a target on the daily highs and lows', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await start(page);
+  await openQuant(page);
+  await chooseStock(page, 'us', 'apple', /^AAPL · NASDAQ/);
+  const card = page.getByTestId('quant-stops');
+  await expect(card).toContainText('Stop or target: which comes first?');
+  await expect(card).toContainText('P(target first) = B / (A + B)');
+  const hit = card.getByTestId('quant-stop-hit');
+  // This history rises about 1% a week and never falls 5%: every target first.
+  await expect(hit).toHaveText(
+    /^100\.0% target first, against 33\.3% to break even · buying at each of 1,330 closes$/,
+  );
+  const facts = card.locator('.quant-facts');
+  await expect(facts).toContainText('Stop first0');
+  await expect(card.getByTestId('quant-stop-verdict')).toContainText(
+    'more than the 33.3% needed to break even',
+  );
+
+  // A stop inside the daily range: break-even is 2 / (3 + 2).
+  await card.getByLabel('Target above the entry, percent').fill('3');
+  await card.getByLabel('Stop below the entry, percent').fill('2');
+  await expect(hit).toContainText('against 40.0% to break even');
+  await expect(facts).not.toContainText('Stop first0');
+  const fact = async (label: string) =>
+    Number(
+      (await facts.locator('div', { hasText: label }).locator('dd').innerText())
+        .split(' ')[0]!
+        .replace(/,/g, ''),
+    );
+  const finished = await fact('Trades finished');
+  const targets = await fact('Target first');
+  const stops = await fact('Stop first');
+  const both = await fact('Both in one session');
+  expect(targets + stops + both).toBe(finished);
+  expect(Number((await hit.innerText()).match(/^([\d.]+)%/)![1])).toBeCloseTo(
+    (100 * targets) / finished,
+    1,
+  );
+
+  // Hovering the chart reads out one trade.
+  const readout = card.getByTestId('quant-stop-readout');
+  await expect(readout).toContainText('Hover or tap the chart');
+  await card
+    .locator('svg')
+    .first()
+    .hover({ position: { x: 400, y: 100 } });
+  await expect(readout).toHaveText(/^Bought \d+ \w+ 20\d\d at [\d,.]+: /);
+
+  // Each finished trade is a row of the download.
+  const download = page.waitForEvent('download');
+  await card.getByRole('button', { name: 'Download trades CSV' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe(
+    'flipchart-AAPL-target-3-stop-2-2025-01-14.csv',
+  );
+  const rows = readFileSync((await file.path())!, 'utf8')
+    .trim()
+    .split('\r\n');
+  expect(rows[0]).toBe(
+    'Entry date,Entry close,Target (+3%),Stop (−2%),Exit date,Sessions,Outcome,Exit price,Result %',
+  );
+  expect(rows).toHaveLength(finished + 1);
+  expect(
+    rows.filter((row) => row.split(',')[6]!.startsWith('Target first')),
+  ).toHaveLength(targets);
+
+  // A holding limit sells what is left at the close.
+  await card
+    .getByLabel('Holding limit')
+    .selectOption({ label: 'Up to 1 month' });
+  await expect(facts).toContainText('Timed out, sold at the close');
+  await expect(card.locator('.quant-legend')).toContainText('Timed out');
+
+  // Levels out of range, or missing, explain themselves.
+  await card.getByLabel('Stop below the entry, percent').fill('');
+  await expect(card.getByRole('alert')).toHaveText(
+    'Enter a target and a stop, in percent.',
+  );
+  await card.getByLabel('Stop below the entry, percent').fill('100');
+  await expect(card.getByRole('alert')).toContainText(
+    'a stop from 0.5% to 95%',
+  );
+  await card.getByLabel('Stop below the entry, percent').fill('2');
+  await expect(card.getByRole('alert')).toHaveCount(0);
+
+  // The test stays on daily sessions whatever the return period.
+  const daily = await hit.innerText();
+  await page.getByRole('button', { name: 'Monthly', exact: true }).click();
+  await expect(hit).toHaveText(daily);
+  expect(await noOverflow(page)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('an Indian stock is compared with the Nifty 50 fund', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const requested = await start(page);
@@ -494,6 +593,7 @@ test('has its own stock, separate from the Chart tab, and fits a phone', async (
   await expect(
     page.getByTestId('quant-distribution').locator('svg'),
   ).toBeVisible();
+  await expect(page.getByTestId('quant-stops').locator('svg')).toBeVisible();
   expect(await noOverflow(page)).toBe(true);
 
   // The Chart tab still shows its own stock.
