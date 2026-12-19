@@ -1,7 +1,7 @@
 import { object, validateListing } from '../data/validate';
 import type { Listing } from '../data/types';
 export const watchlistKey = 'flipchart:watchlist';
-const autoPricesKey = 'flipchart:watchlist-prices';
+export const autoPricesKey = 'flipchart:watchlist-prices';
 export const maxWatched = 30;
 export interface WatchEntry {
   provider: string;

@@ -5,6 +5,7 @@ import {
   criticalValues,
   engleGranger,
   halfLife,
+  kalmanDelta,
   kalmanRatios,
   kalmanStart,
   leastSquares,
@@ -205,6 +206,44 @@ describe('Kalman hedge ratio', () => {
     expect(ratios[0]!.date).toBe(dates[kalmanStart]);
     expect(ratios.at(-1)!.ratio).toBeGreaterThan(1.05);
     expect(ratios.at(-1)!.ratio).toBeLessThan(1.35);
+  });
+
+  it('starts from the opening fit with its full covariance', () => {
+    const { a, b, dates } = tiedPair(400, 0.5);
+    const logA = dates.map((date) => Math.log(a.closes.get(date)!));
+    const logB = dates.map((date) => Math.log(b.closes.get(date)!));
+    // The opening least-squares fit and its covariance, from the textbook
+    // formulas for one regressor and a constant.
+    const n = kalmanStart;
+    const x = logB.map((value) => value - logB[0]!);
+    const xs = x.slice(0, n);
+    const ys = logA.slice(0, n);
+    const xBar = xs.reduce((sum, value) => sum + value, 0) / n;
+    const yBar = ys.reduce((sum, value) => sum + value, 0) / n;
+    const sxx = xs.reduce((sum, value) => sum + (value - xBar) ** 2, 0);
+    const sxy = xs.reduce(
+      (sum, value, i) => sum + (value - xBar) * (ys[i]! - yBar),
+      0,
+    );
+    const beta = sxy / sxx;
+    const alpha = yBar - beta * xBar;
+    const s2 =
+      ys.reduce(
+        (sum, value, i) => sum + (value - alpha - beta * xs[i]!) ** 2,
+        0,
+      ) /
+      (n - 2);
+    const drift = kalmanDelta / (1 - kalmanDelta);
+    const r11 = s2 / sxx + drift;
+    const r12 = (-xBar * s2) / sxx;
+    const r22 = s2 * (1 / n + xBar ** 2 / sxx) + drift;
+    // One Kalman step on the first session after the opening.
+    const h = x[n]!;
+    const q = h * h * r11 + 2 * h * r12 + r22 + s2;
+    const error = logA[n]! - (beta * h + alpha);
+    const expected = beta + ((r11 * h + r12) / q) * error;
+    expect(xBar).not.toBeCloseTo(0, 2);
+    expect(kalmanRatios(dates, logA, logB)[0]!.ratio).toBeCloseTo(expected, 10);
   });
 
   it('follows a ratio that changes', () => {

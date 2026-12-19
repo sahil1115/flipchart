@@ -733,9 +733,29 @@ export interface Regression {
   points: PairedReturn[];
 }
 
+const usableClose = (candle: Candle) =>
+  !candle.incomplete && Number.isFinite(candle.close) && candle.close > 0;
 /**
- * Stock and index returns over the same periods. Closes are matched on dates
- * both have first, so each pair of returns spans exactly the same interval.
+ * Both histories cut to the sessions where each has a usable close. Weeks and
+ * months built from them end on the same day for both, even when one history
+ * is missing a session the other has.
+ */
+export function onSharedDates(
+  a: readonly Candle[],
+  b: readonly Candle[],
+): [Candle[], Candle[]] {
+  const inA = new Set(a.filter(usableClose).map((candle) => candle.time));
+  const inB = new Set(b.filter(usableClose).map((candle) => candle.time));
+  return [
+    a.filter((candle) => usableClose(candle) && inB.has(candle.time)),
+    b.filter((candle) => usableClose(candle) && inA.has(candle.time)),
+  ];
+}
+
+/**
+ * Stock and index returns over the same periods, matched on the period. Build
+ * both sets of closes from `onSharedDates` so each pair of returns spans
+ * exactly the same days.
  */
 export function pairedReturns(
   stock: readonly PeriodClose[],

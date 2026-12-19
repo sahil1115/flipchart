@@ -29,6 +29,8 @@ export const minimumSessions = 120;
 export interface Fit {
   coefficients: number[];
   standardErrors: number[];
+  /** Covariance matrix of the coefficients, σ²(XᵀX)⁻¹. */
+  covariance: number[][];
   residuals: number[];
   /** Sum of squared residuals. */
   ssr: number;
@@ -67,6 +69,7 @@ export function leastSquares(rows: readonly number[][], y: readonly number[]) {
   return {
     coefficients,
     standardErrors: inverse.map((row, a) => Math.sqrt(variance * row[a]!)),
+    covariance: inverse.map((row) => row.map((value) => variance * value)),
     residuals,
     ssr,
   } satisfies Fit;
@@ -239,9 +242,11 @@ export function kalmanRatios(
   let alpha = opening.coefficients[1]!;
   const noise = Math.max(opening.ssr / (kalmanStart - 2), 1e-10);
   // Covariance of (β, α): the opening fit's, so the start is not overconfident.
-  let p11 = opening.standardErrors[0]! ** 2;
-  let p22 = opening.standardErrors[1]! ** 2;
-  let p12 = 0;
+  // x is measured from the first session, not the opening average, so β and
+  // α are correlated and the cross term matters.
+  let p11 = opening.covariance[0]![0]!;
+  let p22 = opening.covariance[1]![1]!;
+  let p12 = opening.covariance[0]![1]!;
   const drift = kalmanDelta / (1 - kalmanDelta);
   const points: RatioPoint[] = [];
   for (let t = kalmanStart; t < logA.length; t++) {

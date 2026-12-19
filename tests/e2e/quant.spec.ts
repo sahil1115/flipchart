@@ -209,7 +209,7 @@ test('loads a stock with its index and works out each formula', async ({
   await expect(risk.locator('.quant-figure')).toHaveText(
     '−1.60% or worse, 1 day in 100',
   );
-  await expect(risk).toContainText('Average beyond it (shortfall)−1.60%');
+  await expect(risk).toContainText('Average at or beyond it (shortfall)−1.60%');
   await expect(risk).toContainText(/1 day in 20, actual · normal−1\.60% · −/);
   await expect(risk).toContainText('On $10,000$160 lost or more');
   // Thin tails: nothing falls below the normal-curve figure.
@@ -474,6 +474,61 @@ test('tests a stop and a target on the daily highs and lows', async ({
   await expect(hit).toHaveText(daily);
   expect(await noOverflow(page)).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test('an imported symbol that looks like a formula stays text in the downloads', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await start(page);
+  // Forty weekdays of made-up prices, imported under a formula-like label.
+  const rows = ['date,open,high,low,close,volume'];
+  const day = new Date(Date.UTC(2024, 0, 1));
+  for (let i = 0; rows.length <= 40; day.setUTCDate(day.getUTCDate() + 1)) {
+    if (day.getUTCDay() % 6 === 0) continue;
+    const close = 100 + ((i++ * 7) % 11);
+    rows.push(
+      `${day.toISOString().slice(0, 10)},${close},${close + 1},${close - 1},${close},10`,
+    );
+  }
+  const symbol = '=HYPERLINK("x")';
+  await page.getByRole('button', { name: /Import CSV/ }).click();
+  await page.getByLabel('CSV file').setInputFiles({
+    name: 'formula.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(rows.join('\n')),
+  });
+  await page.getByLabel('Listing symbol', { exact: true }).fill(symbol);
+  await page.getByLabel('Currency', { exact: true }).fill('USD');
+  await page
+    .getByLabel('Exchange timezone', { exact: true })
+    .fill('America/New_York');
+  await page
+    .getByLabel('Price adjustment', { exact: true })
+    .selectOption('raw');
+  await page
+    .getByRole('button', { name: 'Validate data', exact: true })
+    .click();
+  await page
+    .getByRole('button', { name: 'Load imported data', exact: true })
+    .click();
+  await expect(
+    page.getByRole('region', { name: 'Dataset summary' }),
+  ).toContainText(symbol);
+
+  await openQuant(page);
+  await page
+    .getByRole('button', { name: `Copy ${symbol} from the Chart tab` })
+    .click();
+  await expect(page.getByTestId('quant-grid')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download returns CSV' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(
+    /^flipchart-_HYPERLINK__x__-daily-returns-2024-\d\d-\d\d\.csv$/,
+  );
+  const header = readFileSync((await file.path())!, 'utf8').split('\r\n')[0]!;
+  expect(header.split(',')[1]).toBe(`"'=HYPERLINK(""x"") return %"`);
 });
 
 test('an Indian stock is compared with the Nifty 50 fund', async ({ page }) => {

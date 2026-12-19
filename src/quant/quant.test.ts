@@ -7,6 +7,7 @@ import {
   formatPercent,
   histogram,
   normalCdf,
+  onSharedDates,
   pairedReturns,
   periodCloses,
   periodReturns,
@@ -493,6 +494,53 @@ describe('stock against index', () => {
     expect(pairs).toHaveLength(1);
     expect(pairs[0]!.stock).toBeCloseTo(21, 10);
     expect(pairs[0]!.index).toBeCloseTo(20, 10);
+  });
+
+  it('pairs weekly returns over the same days when one history misses a session', () => {
+    // Week of 6 Jan: the index has no Friday close. Week of 13 Jan: both full.
+    const stock = [
+      candle('2025-01-02', 100),
+      candle('2025-01-03', 100),
+      candle('2025-01-06', 100),
+      candle('2025-01-09', 110),
+      candle('2025-01-10', 121),
+      candle('2025-01-17', 133.1),
+    ];
+    const index = [
+      candle('2025-01-03', 200),
+      candle('2025-01-06', 200),
+      candle('2025-01-09', 210),
+      candle('2025-01-17', 220.5),
+    ];
+    const [a, b] = onSharedDates(stock, index);
+    expect(a.map((item) => item.time)).toEqual([
+      '2025-01-03',
+      '2025-01-06',
+      '2025-01-09',
+      '2025-01-17',
+    ]);
+    expect(b.map((item) => item.time)).toEqual(a.map((item) => item.time));
+    const pairs = pairedReturns(
+      periodCloses(a, 'weekly', '2025-01-22'),
+      periodCloses(b, 'weekly', '2025-01-22'),
+      'weekly',
+    );
+    // Both weeks of 6 Jan end on Thursday 9 Jan: +10% and +5%. Matched on
+    // the week alone, the stock's would run to Friday and read +21%.
+    expect(pairs.map((pair) => pair.key)).toEqual(['2025-01-06', '2025-01-13']);
+    expect(pairs[0]!.stock).toBeCloseTo(10, 10);
+    expect(pairs[0]!.index).toBeCloseTo(5, 10);
+    expect(pairs[1]!.stock).toBeCloseTo(21, 10);
+    expect(pairs[1]!.index).toBeCloseTo(5, 10);
+  });
+
+  it('leaves provisional and unusable closes out of the shared dates', () => {
+    const [a, b] = onSharedDates(
+      [candle('2025-01-02', 100), candle('2025-01-03', 101, true)],
+      [candle('2025-01-02', 50), candle('2025-01-03', 51)],
+    );
+    expect(a.map((item) => item.time)).toEqual(['2025-01-02']);
+    expect(b.map((item) => item.time)).toEqual(['2025-01-02']);
   });
 
   it('fits the least-squares line', () => {

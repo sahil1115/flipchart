@@ -5,7 +5,11 @@ import type { Dataset } from '../../data/types';
 import { canvasBlob } from '../../correlation/image';
 import { cellColors, legendGradient } from '../../correlation/heatmap';
 import type { HeatmapPalette } from '../../correlation/heatmap';
-import { downloadBlob, downloadText } from '../../import-export/export';
+import {
+  downloadBlob,
+  downloadText,
+  fileSymbol,
+} from '../../import-export/export';
 import { safeToday } from '../../providers/twelve-data';
 import { StockPicker } from '../../components/StockPicker';
 import { drawSeasonality } from '../../seasonality/image';
@@ -146,7 +150,7 @@ function MonthlyReturns({
     ? `% change from the previous month's last close · ${result.from} – ${result.to}`
     : '';
   const imageName = result
-    ? `flipchart-${symbol.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60) || 'dataset'}-monthly-returns-${result.to}`
+    ? `flipchart-${fileSymbol(symbol)}-monthly-returns-${result.to}`
     : '';
   const renderImage = (loaded: SeasonalityResult) =>
     drawSeasonality(

@@ -10,6 +10,10 @@ export interface ExportWindow {
   to: number;
 }
 /** Text protection only: numeric negative values remain numbers. */
+/** A symbol made safe for a file name: an imported label may be anything. */
+export function fileSymbol(symbol: string) {
+  return symbol.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60) || 'dataset';
+}
 export function spreadsheetText(value: string | null | undefined): string {
   if (value == null) return '';
   return /^\s*[=+@-]|^[\t\r\n]/.test(value) ? `'${value}` : value;
@@ -106,12 +110,10 @@ export function exportDataset(
       ],
     ];
   });
-  const safeSymbol =
-    listing.symbol.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60) || 'dataset';
   return {
     csv: Papa.unparse({ fields, data }, { newline: '\r\n' }),
     metadata: JSON.stringify({ ...metadata, rows: data.length }, null, 2),
-    filename: `flipchart-${safeSymbol}-${m.interval}-${window ? 'visible' : 'full'}`,
+    filename: `flipchart-${fileSymbol(listing.symbol)}-${m.interval}-${window ? 'visible' : 'full'}`,
     rows: data.length,
   };
 }

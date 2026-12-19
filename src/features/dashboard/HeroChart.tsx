@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { PointerEvent } from 'react';
+import { formatPrice } from '../../data/currency';
 import type { Candle, Dataset } from '../../data/types';
 import { niceTicks, shortDate, useWidth } from '../quant/chart-kit';
 
@@ -12,18 +13,12 @@ type Range = (typeof ranges)[number]['id'];
 /** Bars of the moving average drawn over the candles. */
 const averageBars = 20;
 
-const priceText = (value: number, currency?: string | null) => {
-  try {
-    return new Intl.NumberFormat('en-US', {
-      style: currency ? 'currency' : 'decimal',
-      currency: (currency === 'GBp' ? 'GBP' : currency) ?? undefined,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(currency === 'GBp' ? value / 100 : value);
-  } catch {
-    return value.toFixed(2);
-  }
-};
+/** A plain price for the readout, where the header has named the currency. */
+const priceText = (value: number) =>
+  new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
 const percentText = (value: number) =>
   `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(1)}%`;
 const volumeText = (value: number) =>
@@ -162,7 +157,7 @@ function HeroPlot({
           </span>
         </div>
         <div className="hero-chart-price">
-          <strong>{priceText(last.close, listing.currency)}</strong>
+          <strong>{formatPrice(last.close, listing.currency ?? null)}</strong>
           <span className={change >= 0 ? 'is-up' : 'is-down'}>
             <span aria-hidden="true">{change >= 0 ? '▲' : '▼'}</span>{' '}
             {percentText(change)} in {range}
@@ -197,7 +192,7 @@ function HeroPlot({
           height={height}
           viewBox={`0 0 ${width} ${height}`}
           role="img"
-          aria-label={`${name}, daily candles for ${range}: ${priceText(first.close, listing.currency)} on ${shortDate(first.time)} to ${priceText(last.close, listing.currency)} on ${shortDate(last.time)}, ${percentText(change)}.`}
+          aria-label={`${name}, daily candles for ${range}: ${formatPrice(first.close, listing.currency ?? null)} on ${shortDate(first.time)} to ${formatPrice(last.close, listing.currency ?? null)} on ${shortDate(last.time)}, ${percentText(change)}.`}
           onPointerMove={pick}
           onPointerDown={pick}
           onPointerLeave={() => setHover(null)}

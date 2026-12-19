@@ -3,7 +3,11 @@ import Papa from 'papaparse';
 import { GlassPanel } from '../../components/GlassPanel';
 import { StockPicker } from '../../components/StockPicker';
 import type { Candle, Dataset, TradingDate } from '../../data/types';
-import { downloadText } from '../../import-export/export';
+import {
+  downloadText,
+  fileSymbol,
+  spreadsheetText,
+} from '../../import-export/export';
 import { benchmarks } from '../../performance/performance';
 import { LiveSession } from '../../providers/live-session';
 import { exchangeDate, safeToday } from '../../providers/twelve-data';
@@ -22,6 +26,7 @@ import {
   glitchFactor,
   formatPercent,
   histogram,
+  onSharedDates,
   pairedReturns,
   periodCloses,
   periodNoun,
@@ -234,9 +239,15 @@ function QuantResults({ dataset }: { dataset: Dataset }) {
     | null => {
     if (!indexCheck) return null;
     try {
+      // Closes on the dates both have, so a session missing from one of
+      // them cannot leave a week or month ending on different days.
+      const [stock, index] = onSharedDates(
+        stockCheck.candles,
+        indexCheck.candles,
+      );
       const pairs = pairedReturns(
-        stockCloses,
-        periodCloses(indexCheck.candles, period, today),
+        periodCloses(stock, period, today),
+        periodCloses(index, period, today),
         period,
       );
       return { fit: regression(pairs, period) };
@@ -244,7 +255,7 @@ function QuantResults({ dataset }: { dataset: Dataset }) {
       if (failure instanceof QuantError) return { error: failure.message };
       throw failure;
     }
-  }, [indexCheck, stockCloses, period, today]);
+  }, [indexCheck, stockCheck, period, today]);
 
   const noun = periodNoun[period];
   const stats = analysis.stats;
@@ -272,8 +283,10 @@ function QuantResults({ dataset }: { dataset: Dataset }) {
       {
         fields: [
           'Period end',
-          `${symbol} return %`,
-          ...(index && comparison?.fit ? [`${index.ticker} return %`] : []),
+          spreadsheetText(`${symbol} return %`),
+          ...(index && comparison?.fit
+            ? [spreadsheetText(`${index.ticker} return %`)]
+            : []),
         ],
         data: stats.returns.map((item) => [
           item.date,
@@ -287,7 +300,7 @@ function QuantResults({ dataset }: { dataset: Dataset }) {
     );
     downloadText(
       csv,
-      `flipchart-${symbol}-${period}-returns-${stats.returns.at(-1)!.date}.csv`,
+      `flipchart-${fileSymbol(symbol)}-${period}-returns-${stats.returns.at(-1)!.date}.csv`,
       'text/csv;charset=utf-8',
     );
   }
@@ -721,7 +734,10 @@ function RiskCard({
                 formatPercent(main.historical),
               ],
               [`Normal curve, 1 in ${main.oneIn}`, formatPercent(main.normal)],
-              ['Average beyond it (shortfall)', formatPercent(main.shortfall)],
+              [
+                'Average at or beyond it (shortfall)',
+                formatPercent(main.shortfall),
+              ],
               [
                 `${noun[1][0]!.toUpperCase()}${noun[1].slice(1)} below the normal figure`,
                 `${count(main.breaches)} (normal: ${main.expectedBreaches.toFixed(1)})`,
@@ -739,7 +755,7 @@ function RiskCard({
           />
           <p className="quant-explain">
             The loss to expect 1 {noun[0]} in {main.oneIn}. Not the worst{' '}
-            {noun[0]}: on the {noun[1]} beyond it the average was{' '}
+            {noun[0]}: on the {noun[1]} at or beyond it the average was{' '}
             {formatPercent(main.shortfall)}, and the worst was{' '}
             {formatPercent(worst.value)} on {dateText(worst.date)}.{' '}
             {fatter
@@ -1014,7 +1030,7 @@ function StopCard({
     );
     downloadText(
       csv,
-      `flipchart-${symbol}-target-${test.rule.target}-stop-${test.rule.stop}-${test.sessions.at(-1)!.date}.csv`,
+      `flipchart-${fileSymbol(symbol)}-target-${test.rule.target}-stop-${test.rule.stop}-${test.sessions.at(-1)!.date}.csv`,
       'text/csv;charset=utf-8',
     );
   }

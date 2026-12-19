@@ -35,7 +35,13 @@ export function createYahooRelay(
   let active = 0;
   let recent: number[] = [];
   return (req, res, next) => {
-    const url = new URL(req.url ?? '/', 'http://localhost');
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', 'http://localhost');
+    } catch {
+      // Not a path this relay answers; let the server reply as it would.
+      return next();
+    }
     const route =
       url.pathname === `${prefix}/history`
         ? 'history'
@@ -64,11 +70,16 @@ export function createYahooRelay(
     } catch {
       // Invalid Host headers are rejected by the loopback hostname check below.
     }
+    // Browsers say where a request came from. A page on another site can
+    // still point an <img> here without an Origin header, which would spend
+    // this relay's request limit and the Yahoo quota behind it.
+    const site = req.headers['sec-fetch-site'];
     if (
       !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer ?? '') ||
       !['127.0.0.1', 'localhost', '[::1]'].includes(hostname) ||
       (req.headers.origin &&
-        req.headers.origin !== `http://${req.headers.host}`)
+        req.headers.origin !== `http://${req.headers.host}`) ||
+      (site !== undefined && site !== 'same-origin' && site !== 'none')
     )
       return reply(
         403,
@@ -176,6 +187,8 @@ export function createYahooRelay(
           headers: { Accept: 'application/json' },
         });
         if (!response.ok) {
+          // The error body is not needed; release the connection now.
+          void response.body?.cancel().catch(() => {});
           if (response.status === 429)
             return reply(
               429,

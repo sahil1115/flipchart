@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  autoPricesKey,
   maxWatched,
   readAutoPrices,
   readWatchlist,
@@ -32,9 +33,12 @@ export function useWatchlist(): Watchlist {
   const [stored, setStored] = useState(true);
   useEffect(() => {
     // Another tab changed the list, so this one must not write the old one.
+    // The auto-prices switch follows the same way.
     const sync = (event: StorageEvent) => {
       if (event.key === watchlistKey || event.key === null)
         setEntries(readWatchlist());
+      if (event.key === autoPricesKey || event.key === null)
+        setAuto(readAutoPrices());
     };
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);

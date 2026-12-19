@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import { once } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createYahooRelay } from './yahoo-relay';
@@ -160,6 +161,68 @@ it('blocks foreign origins, non-GET methods, invalid symbols, excessive ranges, 
       400,
     );
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('refuses requests another site makes, even without an Origin header', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () =>
+    Response.json({ chart: { result: [], error: null } }),
+  );
+  const origin = await relay(fetcher);
+  // An <img> or no-cors fetch from another page sends no Origin.
+  for (const site of ['cross-site', 'same-site'])
+    expect(
+      (
+        await fetch(`${origin}/api/yahoo/history?${query}`, {
+          headers: { 'Sec-Fetch-Site': site },
+        })
+      ).status,
+    ).toBe(403);
+  expect(fetcher).not.toHaveBeenCalled();
+  // The app's own requests, and one typed into the address bar, still work.
+  for (const site of ['same-origin', 'none'])
+    expect(
+      (
+        await fetch(`${origin}/api/yahoo/history?${query}`, {
+          headers: { 'Sec-Fetch-Site': site },
+        })
+      ).status,
+    ).toBe(200);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it('passes a request path it cannot parse to the next handler', async () => {
+  const origin = new URL(await relay(vi.fn<typeof fetch>()));
+  const socket = connect(Number(origin.port), origin.hostname);
+  await once(socket, 'connect');
+  socket.write(
+    'GET //[bad HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n',
+  );
+  let response = '';
+  socket.setEncoding('utf8');
+  socket.on('data', (chunk: string) => (response += chunk));
+  await once(socket, 'end');
+  expect(response).toMatch(/^HTTP\/1\.1 404/);
+});
+
+it('releases an upstream error body it does not read', async () => {
+  let cancelled = false;
+  const origin = await relay(
+    vi.fn(
+      async () =>
+        new Response(
+          new ReadableStream({
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { status: 404 },
+        ),
+    ) as typeof fetch,
+  );
+  expect((await fetch(`${origin}/api/yahoo/history?${query}`)).status).toBe(
+    404,
+  );
+  expect(cancelled).toBe(true);
 });
 
 it('passes quota/access failures honestly and limits repeated local requests', async () => {
