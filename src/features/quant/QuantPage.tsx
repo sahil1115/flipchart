@@ -67,6 +67,7 @@ import {
   VolatilityLine,
 } from './QuantCharts';
 import { Card, Facts } from './QuantCard';
+import { SignalCard } from './SignalCard';
 
 type Market = YahooMarket;
 /** Index funds to compare with, per market; the first is the default. */
@@ -125,12 +126,12 @@ export function QuantPage({
         <div>
           <h2 id="quant-title">Quant analysis</h2>
           <p className="small">
-            Twelve formulas from quant finance, worked out on one stock&apos;s
+            Thirteen formulas from quant finance, worked out on one stock&apos;s
             returns: expected value, variance, a confidence interval, Itô&apos;s
             lemma, Value at Risk, AR(1), GARCH, gambler&apos;s ruin and optional
-            stopping (a stop and target tester), the normal curve, correlation
-            and least squares. Choose a stock here; it is separate from the
-            Chart tab.
+            stopping (a stop and target tester), an event study (do the
+            chart&apos;s signals work?), the normal curve, correlation and least
+            squares. Choose a stock here; it is separate from the Chart tab.
           </p>
         </div>
         <button onClick={onBack}>Back to chart</button>
@@ -391,6 +392,11 @@ function QuantResults({ dataset }: { dataset: Dataset }) {
                 today={today}
                 symbol={symbol}
               />
+              <SignalCard
+                candles={stockCheck.candles}
+                today={today}
+                symbol={symbol}
+              />
               <DistributionCard stats={stats} noun={noun} period={period} />
               <IndexCard
                 symbol={symbol}
@@ -416,10 +422,11 @@ function QuantResults({ dataset }: { dataset: Dataset }) {
               interpolating between neighbours. The AR(1) range allows for
               volatility that changes over time, and the GARCH card sets its
               weights (0.06 and 0.94) rather than fitting them. The stop and
-              target tester always uses daily highs and lows, whatever the
-              return period, and is not a trading signal. The unfinished current{' '}
-              {noun[0]} is left out. Past statistics describe this history only;
-              they are not forecasts and not financial advice.
+              target tester always uses daily highs and lows, and the signal
+              test daily opens and closes, whatever the return period; neither
+              includes trading costs. The unfinished current {noun[0]} is left
+              out. Past statistics describe this history only; they are not
+              forecasts and not financial advice.
             </p>
           </>
         )

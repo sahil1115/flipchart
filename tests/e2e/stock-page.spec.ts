@@ -50,7 +50,9 @@ for (const width of [375, 820, 1440])
     await expect(
       glance.getByRole('heading', { name: 'FLIP in plain English' }),
     ).toBeVisible();
-    await expect(glance.getByRole('listitem')).toHaveCount(4);
+    await expect(
+      glance.locator('.insight-reading').getByRole('listitem'),
+    ).toHaveCount(4);
     await expect(glance).toContainText('not a forecast or advice');
 
     const boxes = await page.evaluate(() =>

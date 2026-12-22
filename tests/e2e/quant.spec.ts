@@ -183,6 +183,7 @@ test('loads a stock with its index and works out each formula', async ({
     'autoregression',
     'garch',
     'stops',
+    'signals',
     'distribution',
   ])
     await expect(page.getByTestId(`quant-${id}`)).toBeVisible();

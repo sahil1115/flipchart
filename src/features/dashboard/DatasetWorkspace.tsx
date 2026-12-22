@@ -13,7 +13,7 @@ import { definitions, momentumIds } from '../../indicators/presentation';
 import { IndicatorControls } from './IndicatorControls';
 import { IndicatorCard } from './IndicatorCard';
 import { StockInsights } from './StockInsights';
-import type { StockPage } from './StockInsights';
+import type { StockPage, StockSection } from './StockInsights';
 import { StockQuote } from './StockQuote';
 import type { HeatmapPalette } from '../../correlation/heatmap';
 import { useWorkspace } from '../../state/workspace';
@@ -50,7 +50,7 @@ export function DatasetWorkspace({
   onChangeData: () => void;
   onHistoryRequirement?: (bars: number, nativeBars: number) => void;
   /** Opens another page with the loaded dataset already on it. */
-  onOpenPage: (page: StockPage) => void;
+  onOpenPage: (page: StockPage, section?: StockSection) => void;
   palette?: HeatmapPalette;
   /** Whether this stock is on the home page, and how to change that. */
   inYourStocks?: boolean;
@@ -523,6 +523,7 @@ export function DatasetWorkspace({
         </GlassPanel>
         <StockInsights
           dataset={sourceDataset}
+          parameters={parameters}
           palette={palette}
           onOpen={onOpenPage}
         />

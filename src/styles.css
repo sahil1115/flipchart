@@ -6453,3 +6453,167 @@ html[data-reduced-effects='true'] .hero-average {
 .stop-key.stop-open {
   background: var(--border);
 }
+
+/* Signal test: the Quant page's card and the strip below the chart */
+.quant-card {
+  scroll-margin-top: calc(var(--header-height, 64px) + 12px);
+}
+.quant-card h3:focus {
+  outline: none;
+}
+.signal-split {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+.signal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: calc(13px * var(--text-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+.signal-table caption {
+  padding-bottom: 8px;
+  color: var(--muted-text);
+  text-align: left;
+}
+.signal-table th,
+.signal-table td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: normal;
+  text-align: right;
+}
+.signal-table td {
+  white-space: nowrap;
+}
+.signal-table thead th:not(:first-child) {
+  max-width: 11ch;
+}
+.signal-table thead th {
+  color: var(--muted-text);
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 600;
+  vertical-align: bottom;
+}
+.signal-table th:first-child {
+  padding-left: 4px;
+  text-align: left;
+}
+.signal-table tbody th {
+  font-weight: 400;
+}
+.signal-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+.signal-table .signal-untested {
+  color: var(--muted-text);
+  white-space: normal;
+}
+.signal-chosen {
+  background: var(--accent-soft);
+}
+.quant-panel .signal-table button.signal-choose {
+  min-height: 28px;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  font-size: inherit;
+  font-weight: 400;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+}
+.quant-panel .signal-table button.signal-choose:hover {
+  text-decoration-color: currentColor;
+}
+.quant-panel .signal-table button.signal-choose[aria-pressed='true'] {
+  font-weight: 650;
+}
+.signal-mark {
+  flex: none;
+  color: var(--positive);
+  font-size: 10px;
+}
+.signal-mark.sell {
+  color: var(--negative);
+}
+.signal-stands {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.signal-detail {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.signal-band,
+.quant-key.signal-key-band {
+  fill: var(--text);
+  background: var(--text);
+  opacity: 0.12;
+}
+.quant-key.signal-key-band {
+  opacity: 0.25;
+}
+.stock-insights .signals-now {
+  grid-column: 1 / -1;
+}
+.signals-now ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.signals-now li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 10px;
+}
+.signals-now li strong {
+  display: block;
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 650;
+  line-height: 1.5;
+}
+.signals-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+}
+.signals-foot p {
+  flex: 1 1 280px;
+  margin: 0;
+}
+.focus-workspace .signals-open {
+  min-height: 36px;
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .signal-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 680px) {
+  .signals-now ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .signal-table .signal-extra {
+    display: none;
+  }
+  .signal-table th,
+  .signal-table td {
+    padding-inline: 4px;
+  }
+}

@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { PwaControls } from '../pwa/PwaControls';
 import { GlassPanel } from '../components/GlassPanel';
 import { SettingsMenu } from '../components/SettingsMenu';
@@ -51,6 +52,7 @@ import { CorrelationPage } from '../features/correlation/CorrelationPage';
 import { RotationPage } from '../features/rotation/RotationPage';
 import { PerformancePage } from '../features/performance/PerformancePage';
 import { SeasonalityPanel } from '../features/seasonality/SeasonalityPanel';
+import type { StockSection } from '../features/dashboard/StockInsights';
 import { QuantPage } from '../features/quant/QuantPage';
 import { PairPage } from '../features/pairs/PairPage';
 import { AlphaVantageProvider } from '../providers/alpha-vantage';
@@ -102,6 +104,14 @@ interface View {
   address: Address;
   /** A dataset no address can load, remembered by its history entry. */
   dataset: string | null;
+}
+/** Brings one card of the Quant page into view, for the keyboard as well. */
+function showSection(section: StockSection) {
+  const title = document.getElementById(`${section}-title`);
+  if (!title) return;
+  title.tabIndex = -1;
+  title.focus({ preventScroll: true });
+  title.closest('article')?.scrollIntoView();
 }
 const bare = (page: Page): Address => ({ ...homeAddress, page });
 const windowYears = (window: HistoryWindow = '1Y') =>
@@ -1294,10 +1304,14 @@ export function App({
                 onChangeData={home}
                 onHistoryRequirement={historyRequirement}
                 palette={preference.heatmapPalette}
-                onOpenPage={(next) => {
-                  if (next === 'monthly') setMonthlyDataset(dataset);
-                  else setQuantDataset(dataset);
-                  enterPage(next, stockView(next, dataset));
+                onOpenPage={(next, section) => {
+                  // Drawn at once, so the part asked for can be scrolled to.
+                  flushSync(() => {
+                    if (next === 'monthly') setMonthlyDataset(dataset);
+                    else setQuantDataset(dataset);
+                    enterPage(next, stockView(next, dataset));
+                  });
+                  if (section) showSection(section);
                 }}
               />
             )}

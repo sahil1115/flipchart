@@ -4,6 +4,7 @@ import { GlassPanel } from '../../components/GlassPanel';
 import { cellColors } from '../../correlation/heatmap';
 import type { HeatmapPalette } from '../../correlation/heatmap';
 import type { Dataset } from '../../data/types';
+import type { Parameters } from '../../indicators/core';
 import { safeToday } from '../../providers/twelve-data';
 import { hostedPreview } from '../../sample/preview';
 import { formatReturn, monthNames } from '../../seasonality/seasonality';
@@ -13,8 +14,11 @@ import type {
   MonthPreview,
   RiskPreview,
 } from '../../snapshot/snapshot';
+import { SignalsNow } from './SignalsNow';
 
 export type StockPage = 'monthly' | 'quant';
+/** A part of a page to open it at. */
+export type StockSection = 'signals';
 
 const marks: Record<Finding['tone'], string> = {
   up: '▲',
@@ -25,16 +29,19 @@ const marks: Record<Finding['tone'], string> = {
 /**
  * What the chart above shows in words, and a first look at this stock on the
  * Monthly returns and Quant analysis pages, drawn from the loaded prices. A
- * card opens its page with the stock already there.
+ * card opens its page with the stock already there. Below them, the signals
+ * on the chart now and what the earlier ones were worth.
  */
 export function StockInsights({
   dataset,
+  parameters,
   palette,
   onOpen,
 }: {
   dataset: Dataset;
+  parameters: Parameters;
   palette: HeatmapPalette;
-  onOpen: (page: StockPage) => void;
+  onOpen: (page: StockPage, section?: StockSection) => void;
 }) {
   const { symbol, timezone } = dataset.metadata.listing;
   const today = safeToday(timezone);
@@ -91,6 +98,12 @@ export function StockInsights({
           <RiskBars risk={risk} />
         </PageCard>
       )}
+      <SignalsNow
+        dataset={dataset}
+        parameters={parameters}
+        today={today}
+        onOpen={() => onOpen('quant', 'signals')}
+      />
     </section>
   );
 }
