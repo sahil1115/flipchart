@@ -109,7 +109,8 @@ async function openMonthly(page: Page) {
   await page
     .getByRole('link', { name: 'Monthly returns', exact: true })
     .click();
-  await expect(page).toHaveURL(/#monthly$/);
+  // The address also names the stock, once the page has one.
+  await expect(page).toHaveURL(/#monthly(\/|$)/);
   await expect(
     page.getByRole('heading', { name: 'Monthly returns', exact: true }),
   ).toBeVisible();

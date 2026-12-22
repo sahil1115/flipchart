@@ -131,7 +131,8 @@ async function start(
 }
 async function openQuant(page: Page) {
   await page.getByRole('link', { name: 'Quant analysis', exact: true }).click();
-  await expect(page).toHaveURL(/#quant$/);
+  // The address also names the stock, once the page has one.
+  await expect(page).toHaveURL(/#quant(\/|$)/);
   await expect(
     page.getByRole('heading', { name: 'Quant analysis', exact: true }),
   ).toBeVisible();

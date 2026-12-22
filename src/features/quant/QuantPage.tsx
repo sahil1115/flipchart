@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Papa from 'papaparse';
 import { GlassPanel } from '../../components/GlassPanel';
 import { StockPicker } from '../../components/StockPicker';
+import type { AskedStock } from '../../components/StockPicker';
 import type { Candle, Dataset, TradingDate } from '../../data/types';
 import {
   downloadText,
@@ -105,11 +106,17 @@ export function QuantPage({
   dataset,
   chartDataset,
   onDataset,
+  asked = null,
+  onKept,
   onBack,
 }: {
   dataset: Dataset | null;
   chartDataset: Dataset | null;
   onDataset: (dataset: Dataset) => void;
+  /** The stock in the address, loaded when the page does not show it. */
+  asked?: AskedStock | null;
+  /** That stock failed to load, so the page still shows the one before. */
+  onKept?: () => void;
   onBack: () => void;
 }) {
   return (
@@ -132,6 +139,8 @@ export function QuantPage({
         loaded={dataset}
         chartDataset={chartDataset}
         onDataset={onDataset}
+        asked={asked}
+        onKept={onKept}
         searchLabel="Search stock for quant analysis"
         loadLabel="Load analysis"
         keptMessage="The analysis shown is unchanged."

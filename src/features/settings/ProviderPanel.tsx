@@ -57,7 +57,8 @@ export function ProviderPanel({
   warmupBars: number;
   nativeWarmupBars?: number;
   onIntent: () => number;
-  onDataset: (dataset: Dataset, token: number) => void;
+  /** `window` is the history asked for; absent for a refresh. */
+  onDataset: (dataset: Dataset, token: number, window?: HistoryWindow) => void;
   onRefreshFailure: (token: number) => void;
   onConnectionChanged: () => void;
   onClose: () => void;
@@ -268,7 +269,7 @@ export function ProviderPanel({
       const dataset = await session.load(request, refresh);
       if (localToken !== operation.current) return;
       loadedRequest.current = request;
-      onDataset(dataset, token);
+      onDataset(dataset, token, refresh ? undefined : window);
       onClose();
       setStatus(
         `Loaded ${dataset.candles.length.toLocaleString('en-US')} ${dataset.metadata.interval} bars. Actual coverage ${dataset.metadata.coverage?.from} – ${dataset.metadata.coverage?.to}.${dataset.metadata.skippedSessions ? ` ${dataset.metadata.skippedSessions.toLocaleString('en-US')} ${dataset.metadata.skippedSessions === 1 ? 'session' : 'sessions'} with missing or inconsistent prices skipped.` : ''}`,

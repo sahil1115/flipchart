@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import { chartAddress, onPlainClick } from '../../app/address';
 import { GlassPanel } from '../../components/GlassPanel';
 import { Star } from '../../components/Star';
 import { SymbolSearch } from '../../components/SymbolSearch';
@@ -246,11 +247,14 @@ export function StockBoard({
 function CardHead({
   listing,
   label,
+  href,
   onOpen,
   onRemove,
 }: {
   listing: Listing;
   label: string;
+  /** The chart's address, when the stock has one. */
+  href?: string;
   onOpen: () => void;
   onRemove: () => void;
 }) {
@@ -258,14 +262,25 @@ function CardHead({
     <div className="stock-head">
       <div>
         <h3>
-          <button
-            type="button"
-            className="stock-open"
-            aria-label={label}
-            onClick={onOpen}
-          >
-            {stockName(listing)}
-          </button>
+          {href ? (
+            <a
+              href={href}
+              className="stock-open"
+              aria-label={label}
+              onClick={(event) => onPlainClick(event, onOpen)}
+            >
+              {stockName(listing)}
+            </a>
+          ) : (
+            <button
+              type="button"
+              className="stock-open"
+              aria-label={label}
+              onClick={onOpen}
+            >
+              {stockName(listing)}
+            </button>
+          )}
         </h3>
         <p className="small">
           {[listing.symbol, listing.exchange].filter(Boolean).join(' · ')}
@@ -304,6 +319,7 @@ function StockCard({
       <CardHead
         listing={listing}
         label={`Chart ${stockName(listing)} (${listing.symbol})`}
+        href={chartAddress(listing.symbol)}
         onOpen={onChart}
         onRemove={onRemove}
       />

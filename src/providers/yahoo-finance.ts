@@ -329,7 +329,7 @@ export class YahooFinanceProvider implements ConnectedProvider {
         'Daily history only; availability is verified when you load.',
         'Yahoo OHLC is used as supplied. Corporate-action adjustment is unverified; adjusted close is not mixed with OHLC.',
         'Unofficial personal-use connection; access and accuracy are not guaranteed.',
-        'Provider data is session-only. On reload, only the stocks you saved get new prices, and you can turn that off on the home page.',
+        'Provider data is session-only. A reload asks again for the stock in the address. The home page gets prices for the stocks you saved, and you can turn that off there.',
       ],
     };
   }
@@ -557,8 +557,12 @@ export class YahooFinanceProvider implements ConnectedProvider {
           'empty-response',
           'Yahoo returned no usable OHLCV bars in this window.',
         );
+      const place = config.exchanges[String(meta.exchangeName)]!;
       const actualListing = validateListing({
         ...listing,
+        // A symbol typed or taken from an address names only its market.
+        exchange: place.exchange,
+        mic: place.mic,
         currency: config.currencies[String(meta.currency)],
         name:
           typeof meta.longName === 'string'

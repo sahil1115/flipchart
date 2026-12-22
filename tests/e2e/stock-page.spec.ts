@@ -96,7 +96,7 @@ test('opens the charted stock on Quant analysis and Monthly returns in one click
     Number(text.match(/[+−]\d+\.\d+/)![0].replace('−', '-'));
   const card = signed(await glance.getByText(/^1 day in/).innerText());
   await glance.getByRole('button', { name: 'Open Quant analysis' }).click();
-  await expect(page).toHaveURL(/#quant$/);
+  await expect(page).toHaveURL(/#quant\/AAPL\/3y$/);
   await expect(page.locator('.quant-subject')).toContainText('AAPL');
   // The card and the page it opens agree.
   const actual = await page
@@ -124,7 +124,7 @@ test('opens the charted stock on Quant analysis and Monthly returns in one click
 
   await page.getByRole('button', { name: 'Back to chart' }).click();
   await glance.getByRole('button', { name: 'Open Monthly returns' }).click();
-  await expect(page).toHaveURL(/#monthly$/);
+  await expect(page).toHaveURL(/#monthly\/AAPL\/3y$/);
   await expect(page.getByTestId('seasonality-card')).toContainText(
     'AAPL · Monthly returns',
   );

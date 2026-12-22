@@ -99,11 +99,15 @@ for (const width of [375, 1440]) {
       fullPage: true,
     });
     await page.reload();
-    // The stock was saved above, so the home page asks for its price, once.
+    // The chart is asked for again. Refused, it leaves the home page, which
+    // asks for the stock's price, as it was saved above. Each asks once.
+    await expect(
+      page.getByText(/FIXTURE\.NS could not be charted/),
+    ).toBeVisible();
     await expect(
       page.getByRole('region', { name: 'Your stocks' }),
     ).toContainText(/No new price for FIXTURE\.NS/);
-    expect(calls).toBe(3);
+    expect(calls).toBe(4);
     await page.getByRole('button', { name: /Connect Provider/ }).click();
     await page.getByRole('radio', { name: 'Yahoo Finance' }).check();
     await expect(

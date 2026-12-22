@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { chartAddress, onPlainClick } from '../../app/address';
 import { latestChange } from '../../snapshot/snapshot';
 import type { Quotes } from '../../watchlist/quotes';
 import type { Listing } from '../../data/types';
@@ -44,13 +45,15 @@ export function StockStrip({
           const flat = size === null || size === '0.00';
           return (
             <li key={listing.id}>
-              <button
-                type="button"
+              <a
+                href={chartAddress(listing.symbol)}
                 title={stockName(listing)}
                 aria-current={listing.id === current ? 'true' : undefined}
-                onClick={() => {
-                  if (listing.id !== current) onChart(listing);
-                }}
+                onClick={(event) =>
+                  onPlainClick(event, () => {
+                    if (listing.id !== current) onChart(listing);
+                  })
+                }
               >
                 {listing.symbol}
                 {size !== null && (
@@ -63,7 +66,7 @@ export function StockStrip({
                     {size}%
                   </span>
                 )}
-              </button>
+              </a>
             </li>
           );
         })}

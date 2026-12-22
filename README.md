@@ -28,7 +28,7 @@ No backend, database server, or API key is needed for demo data or CSV imports.
 Save the stocks you follow and the home page opens on them. The heading sums up how they did ("3 of your 4 stocks are down"), and each card shows the price, the latest change, a line of the past year, the 1-week, 1-month and 1-year returns, and how far the price is below its 52-week high. The top of the Chart page then lists them too, so you can step from one to the next.
 
 - Choose **Add to your stocks** on the Chart page, use **Add a stock** on the home page, or choose **Start with four examples** to see how it looks. The list holds up to 30 stocks and stays in this browser; the star on a card removes it, with an **Undo**.
-- Choose a card to open its chart. The prices are already loaded, so it does not ask Yahoo again.
+- Choose a card to open its chart. The prices are already loaded, so it does not ask Yahoo again. Cards are links: Ctrl+click (⌘+click on a Mac) opens several stocks side by side in new tabs.
 - Prices for saved stocks load when the home page opens, through the local Yahoo relay, and are kept for the session only. Turn off **Get prices when this page opens** to load them only when you choose **Get prices**.
 - Choose **Compare performance** to line them up on the Performance page: up to eight at a time, from the same starting point, next to an index you pick. It uses the prices the home page already loaded, so nothing is asked for twice, and it works across markets. See [Performance comparison](#performance-comparison).
 - Stocks saved from Twelve Data or Alpha Vantage get a card without a price, because those services limit requests. Choose the card to load them there.
@@ -36,6 +36,22 @@ Save the stocks you follow and the home page opens on them. The heading sums up 
 ![The home page with nine saved stocks from five markets under the heading "7 of your 9 stocks are down", each card showing a price, its change, a one-year line and returns, and a Compare performance button below them](assets/screenshots/your-stocks.png)
 
 _Screenshot from live Yahoo Finance data on 15 December 2026. Values change with the market._
+
+### Every stock has its own address
+
+The address bar always names what you are looking at, so a reload keeps your chart, Back and Forward move between the stocks you opened, and a bookmark opens straight on one.
+
+| Address                    | Opens                                                              |
+| -------------------------- | ------------------------------------------------------------------ |
+| `#chart/AAPL`              | The Chart page with a year of history; add `/3y` or `/5y` for more |
+| `#monthly/RELIANCE.NS/10y` | Monthly returns over 3, 5, 10 or 15 years                          |
+| `#quant/HSBA.L/5y`         | Quant analysis over 3, 5, 10 or 15 years                           |
+| `#pairs/KO/PEP/2y`         | The Pair check of two stocks from one market over 1, 2 or 3 years  |
+
+- You can type one yourself after `http://127.0.0.1:4179/`. Symbols are Yahoo's: a bare ticker for the US, and `.NS`, `.L`, `.HK` or `.T` for India, the UK, Hong Kong and Japan.
+- To share a stock, copy the address from the [online preview](https://sahil1115.github.io/flipchart/#quant/AAPL/5y), which shows sample prices. An address on `127.0.0.1` only works on your own computer.
+- The part after `#` stays in your browser and is not sent to the site. Opening it asks Yahoo for that stock's history, as choosing it would.
+- Imported files, the demo, and stocks from Twelve Data or Alpha Vantage have no address of their own. Back still returns to an import or the demo.
 
 ### Charts
 
@@ -74,7 +90,7 @@ Imported datasets and dashboard preferences stay in this browser when storage is
 
 ## Market analysis
 
-Open them from the tabs at the top, or from the home page, which has a card for each one with the question it answers and a small drawing of what it shows. These pages load daily history through the local Yahoo relay, so they need `npm run dev` or `npm run preview`. Data is fetched only when you choose **Load**, is kept for the session, and comes from an unofficial Yahoo Finance connection. Each result is a self-contained card: use **Copy image** to paste it into a document or chat, or download it as JPG or CSV.
+Open them from the tabs at the top, or from the home page, which has a card for each one with the question it answers and a small drawing of what it shows. These pages load daily history through the local Yahoo relay, so they need `npm run dev` or `npm run preview`. Data is fetched only when you choose **Load** or open an address that names a stock, is kept for the session, and comes from an unofficial Yahoo Finance connection. Each result is a self-contained card: use **Copy image** to paste it into a document or chat, or download it as JPG or CSV.
 
 ### Correlation heatmap
 

@@ -115,16 +115,16 @@ for (const width of [375, 820, 1440])
     expect(requested).toBe(5);
 
     // A card opens its chart with the prices already here.
-    await board.getByRole('button', { name: /^Chart .*\(7203\.T\)$/ }).click();
+    await board.getByRole('link', { name: /^Chart .*\(7203\.T\)$/ }).click();
     const chart = page.getByTestId('price-chart').locator('canvas').first();
     const summary = page.getByRole('region', { name: 'Dataset summary' });
     await expect(chart).toBeVisible();
     await expect(summary).toContainText('7203.T');
     const strip = page.getByRole('navigation', { name: 'Your stocks' });
-    const current = strip.getByRole('button', { name: /^7203\.T/ });
+    const current = strip.getByRole('link', { name: /^7203\.T/ });
     await expect(current).toHaveAttribute('aria-current', 'true');
     await expect(current).toBeInViewport();
-    await strip.getByRole('button', { name: /^HSBA\.L/ }).click();
+    await strip.getByRole('link', { name: /^HSBA\.L/ }).click();
     await expect(summary).toContainText('HSBA.L');
     expect(state.histories).toHaveLength(requested);
     expect(await noOverflow(page)).toBe(true);
@@ -132,7 +132,7 @@ for (const width of [375, 820, 1440])
     await expect(board).toBeVisible();
 
     // A removed stock can be put back where it was.
-    const open = board.getByRole('button', { name: /^Chart / });
+    const open = board.getByRole('link', { name: /^Chart / });
     const before = await open.allInnerTexts();
     await board
       .getByRole('button', { name: 'Remove RELIANCE.NS from your stocks' })
@@ -182,7 +182,7 @@ test('a stock is saved from its chart, and a removal can be undone', async ({
   ).toBeVisible();
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(
-    board.getByRole('button', { name: /^Chart .*\(AAPL\)$/ }),
+    board.getByRole('link', { name: /^Chart .*\(AAPL\)$/ }),
   ).toBeVisible();
   // The data-source drawer shows the same list.
   await page.getByRole('button', { name: /^Data source/ }).click();

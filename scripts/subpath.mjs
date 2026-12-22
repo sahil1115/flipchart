@@ -243,7 +243,8 @@ try {
   );
   await expect(online.locator('.heatmap tbody tr')).toHaveCount(10);
   await card('Do these two move as a pair?');
-  await expect(online).toHaveURL(/#pairs$/);
+  // The example it opens with is in the address, so it can be shared.
+  await expect(online).toHaveURL(/#pairs\/HDFCBANK\.NS\/ICICIBANK\.NS\/2y$/);
   await expect(online.getByTestId('pair-verdict')).toContainText(
     'HDFCBANK against ICICIBANK',
   );
@@ -289,7 +290,7 @@ try {
       .first(),
   ).toContainText('Toyota Motor Corporation (sample prices)');
   await quick.press('Enter');
-  await expect(online).not.toHaveURL(/#quant$/);
+  await expect(online).toHaveURL(/#chart\/7203\.T$/);
   await expect(
     online.getByRole('region', { name: 'Dataset summary' }),
   ).toContainText('7203.T');
@@ -320,6 +321,26 @@ try {
   await expect(online.getByTestId('performance-card')).toContainText(
     'each in its own currency',
   );
+  // A shared link opens on its stock, on sample prices and without a sample
+  // stock taking its place, and Back leaves no trap behind.
+  const shared = await (await browser.newContext()).newPage();
+  shared.on('pageerror', (error) => errors.push(error.message));
+  await shared.goto('http://127.0.0.1:4174/flipchart/');
+  await shared.goto('http://127.0.0.1:4174/flipchart/#quant/HSBA.L/10y');
+  await expect(
+    shared.getByRole('article', { name: /^HSBA\.L against/ }),
+  ).toBeVisible();
+  await expect(shared).toHaveTitle('HSBA.L · Quant analysis · FlipChart');
+  await shared.reload();
+  await expect(
+    shared.getByRole('article', { name: /^HSBA\.L against/ }),
+  ).toBeVisible();
+  await shared.goBack();
+  await expect(
+    shared.getByRole('heading', { name: 'Chart any stock in seconds.' }),
+  ).toBeVisible();
+  await shared.getByRole('link', { name: 'How risky is it?' }).click();
+  await expect(shared).toHaveURL(/#quant\/HSBA\.L\/10y$/);
   await online.goto('http://127.0.0.1:4174/flipchart/');
   // The hero's button opens the full Apple chart, still on sample prices.
   await online

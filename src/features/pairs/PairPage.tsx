@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
+import { formatAddress, sameView } from '../../app/address';
+import type { Address } from '../../app/address';
 import { GlassPanel } from '../../components/GlassPanel';
 import { groupFailures, loadCloses } from '../../correlation/history';
 import { markets, parseTickers } from '../../correlation/markets';
@@ -20,13 +22,19 @@ import type { Level, PairCheck, PairFit } from '../../pairs/pairs';
 import { requireOnline } from '../../pwa/network';
 import { ProviderError } from '../../providers/types';
 import {
+  yahooListing,
   yahooMarketIds,
   yahooMarketOf,
   yahooMarkets,
 } from '../../providers/yahoo-finance';
 import type { YahooMarket } from '../../providers/yahoo-finance';
 import { formatNumber } from '../../quant/quant';
-import { loadNote, usePreviewStart, yahooBadge } from '../../sample/preview';
+import {
+  hostedPreview,
+  loadNote,
+  usePreviewStart,
+  yahooBadge,
+} from '../../sample/preview';
 import { shortDate } from '../quant/chart-kit';
 import { Card, Facts } from '../quant/QuantCard';
 import { RatioChart, SpreadChart } from './PairCharts';
@@ -123,6 +131,28 @@ function halfLifeScale(sessions: number) {
   return `about ${Math.round(months)} months`;
 }
 
+/** The pair an address names, as this page's own country and tickers. */
+function pairOf(stocks: readonly string[]): Pair | null {
+  const [first, second] = stocks;
+  if (!first || !second) return null;
+  const country = yahooMarketOf(first);
+  const ticker = (symbol: string) =>
+    symbol.slice(0, symbol.length - yahooMarkets[country].suffix.length);
+  return { country, first: ticker(first), second: ticker(second) };
+}
+const pairAddress = (
+  country: Country,
+  tickers: readonly string[],
+  years: Years,
+): Address => ({
+  page: 'pairs',
+  stocks: tickers.map((ticker) => yahooListing(ticker, country).symbol),
+  years,
+});
+const defaultYears: Years = 2;
+const yearsOf = (asked: Address | null): Years =>
+  ([1, 2, 3] as const).find((years) => years === asked?.years) ?? defaultYears;
+
 type Loaded = PairCheck & { country: Country; years: Years; generatedAt: Date };
 
 /**
@@ -133,14 +163,24 @@ type Loaded = PairCheck & { country: Country; years: Years; generatedAt: Date };
 export function PairPage({
   onBack,
   saved = [],
+  asked = null,
+  onChecked,
+  onKept,
 }: {
   onBack: () => void;
   /** Saved Yahoo stocks, offered as ready-made pairs. */
   saved?: readonly Listing[];
+  /** The pair in the page's address: checked unless it is already shown. */
+  asked?: Address | null;
+  /** A pair was checked; this is its address. */
+  onChecked?: (address: Address) => void;
+  /** Checking `asked` failed and the pair before it is still shown. */
+  onKept?: () => void;
 }) {
   const yourPairs = useMemo(() => savedPairs(saved), [saved]);
   const [start] = useState<Pair>(
     () =>
+      pairOf(asked?.stocks ?? []) ??
       yourPairs[0] ?? {
         country: 'india',
         first: pairIdeas.india[0]![0],
@@ -150,7 +190,7 @@ export function PairPage({
   const [country, setCountry] = useState<Country>(start.country);
   const [first, setFirst] = useState(start.first);
   const [second, setSecond] = useState(start.second);
-  const [years, setYears] = useState<Years>(2);
+  const [years, setYears] = useState<Years>(() => yearsOf(asked));
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -158,7 +198,11 @@ export function PairPage({
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
 
-  async function check(pair: Pair = { country, first, second }) {
+  /** Loads and checks a pair; true when that failed. */
+  async function check(
+    pair: Pair = { country, first, second },
+    span: Years = years,
+  ): Promise<boolean> {
     const market = marketFor(pair.country);
     setError('');
     const parsed = [pair.first, pair.second].map((text) =>
@@ -172,22 +216,22 @@ export function PairPage({
           ? `Not a valid ${market.tickerNoun.replace(/s$/, '')}: ${invalid.join(', ')}.`
           : 'Enter a ticker for both stocks.',
       );
-      return;
+      return true;
     }
     if (parsed.some((item) => item.tickers.length > 1)) {
       setError('Enter one ticker in each box.');
-      return;
+      return true;
     }
     const [a, b] = tickers as [string, string];
     if (a === b) {
       setError('Choose two different stocks.');
-      return;
+      return true;
     }
     try {
       requireOnline();
     } catch (offline) {
       setError(offline instanceof Error ? offline.message : 'You are offline.');
-      return;
+      return true;
     }
     controller.current?.abort();
     const current = new AbortController();
@@ -201,34 +245,37 @@ export function PairPage({
         current.signal,
         (done, total) => setStatus(`Loaded ${done} of ${total} stocks…`),
         // A few extra days so the first year starts on a full session.
-        { lookback: years * 366 + 7 },
+        { lookback: span * 366 + 7 },
       );
       if (loaded.failures.length) {
         setStatus('');
         setError(
           `Not loaded: ${groupFailures(loaded.failures)}.${result ? ' The previous check is still shown.' : ''}`,
         );
-        return;
+        return true;
       }
       const checked = pairCheck(loaded.series[0]!, loaded.series[1]!);
       setResult({
         ...checked,
         country: pair.country,
-        years,
+        years: span,
         generatedAt: new Date(),
       });
+      onChecked?.(pairAddress(pair.country, checked.symbols, span));
       setStatus(
         `Checked ${a} against ${b} over ${checked.sessions.toLocaleString('en-US')} shared sessions, ${checked.from} – ${checked.to}.`,
       );
+      return false;
     } catch (failure) {
       if (failure instanceof ProviderError && failure.category === 'cancelled')
-        return;
+        return false;
       setStatus('');
       setError(
         failure instanceof PairError || failure instanceof ProviderError
           ? failure.message
           : 'The pair could not be checked.',
       );
+      return true;
     } finally {
       if (controller.current === current) {
         controller.current = null;
@@ -236,8 +283,32 @@ export function PairPage({
       }
     }
   }
+  /** Checks the pair the address names, unless it is the one shown. */
+  const openAsked = useEffectEvent(async () => {
+    const pair = pairOf(asked?.stocks ?? []);
+    if (!asked || !pair) return;
+    if (
+      result &&
+      sameView(pairAddress(result.country, result.symbols, result.years), asked)
+    )
+      return;
+    const span = yearsOf(asked);
+    setCountry(pair.country);
+    setFirst(pair.first);
+    setSecond(pair.second);
+    setYears(span);
+    if ((await check(pair, span)) && result) onKept?.();
+  });
+  const askedKey = asked && formatAddress(asked);
+  useEffect(() => {
+    if (!askedKey) return;
+    const timer = setTimeout(() => void openAsked(), 0);
+    return () => clearTimeout(timer);
+  }, [askedKey]);
   // The preview opens on its default pair rather than an empty form.
-  usePreviewStart(() => void check());
+  usePreviewStart(() => {
+    if (!asked) void check();
+  });
 
   function choose(pair: Pair) {
     setCountry(pair.country);
@@ -303,7 +374,10 @@ export function PairPage({
           <p className="small">
             Do two stocks move as a pair? Whether the gap between them keeps
             coming back, how fast it closes, how wide it is today, and whether
-            that held all along. {loadNote}
+            that held all along.{' '}
+            {hostedPreview
+              ? loadNote
+              : 'Data is fetched only when you check a pair or open its address, and is kept for this session.'}
           </p>
         </div>
         <button onClick={onBack}>Back to chart</button>

@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import { onPlainClick } from '../../app/address';
 import { cellColors } from '../../correlation/heatmap';
 import type { HeatmapPalette } from '../../correlation/heatmap';
 import { benchmarkColor, lineColors } from '../../performance/layout';
@@ -45,19 +46,9 @@ export function ToolGallery({
               <a
                 href={`#${tool.page}`}
                 aria-describedby={`tool-${tool.page}-text`}
-                onClick={(event) => {
-                  // A modified click still opens the page in a new tab.
-                  if (
-                    event.button !== 0 ||
-                    event.metaKey ||
-                    event.ctrlKey ||
-                    event.shiftKey ||
-                    event.altKey
-                  )
-                    return;
-                  event.preventDefault();
-                  onOpen(tool.page);
-                }}
+                onClick={(event) =>
+                  onPlainClick(event, () => onOpen(tool.page))
+                }
               >
                 {tool.question}
               </a>

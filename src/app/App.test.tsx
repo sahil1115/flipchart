@@ -8,14 +8,18 @@ import {
   act,
   within,
 } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { App } from './App';
 import { ErrorBoundary } from './ErrorBoundary';
 import { createDemoDataset } from '../demo/dataset';
 import { DatasetRepository } from '../storage/datasets';
 import { fixtureDataset } from '../../tests/fixtures/dataset';
-import { yahooHistory, yahooSearch } from '../../tests/fixtures/yahoo-finance';
+import {
+  yahooHistory,
+  yahooSearch,
+  yahooUsHistory,
+} from '../../tests/fixtures/yahoo-finance';
 import { YahooFinanceProvider } from '../providers/yahoo-finance';
 function repository() {
   return new DatasetRepository({
@@ -29,6 +33,7 @@ vi.mock('../charts/SplitChart', () => ({
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  history.replaceState(null, '', location.pathname);
 });
 it('switches and restores themes without dropping the active dataset', async () => {
   const view = render(
@@ -277,4 +282,159 @@ it('charts a stock from the quick search in one step and keeps the chart when on
   } finally {
     scroll.mockRestore();
   }
+});
+
+describe('addresses', () => {
+  /** Answers history for any US stock; `down` makes it refuse. */
+  function relay() {
+    const state = { requests: [] as string[], down: false };
+    const provider = new YahooFinanceProvider(
+      vi.fn<typeof fetch>(async (input) => {
+        const url = new URL(String(input), 'http://localhost');
+        const symbol = url.searchParams.get('symbol')!;
+        state.requests.push(symbol);
+        return state.down
+          ? Response.json({}, { status: 429 })
+          : Response.json(yahooUsHistory(symbol));
+      }),
+    );
+    return { state, provider };
+  }
+  /** Generous, as a busy machine renders the whole app slowly. */
+  const patience = { timeout: 5000 };
+  const shown = (symbol: string) =>
+    screen.findByRole(
+      'button',
+      { name: `Data source: Yahoo Finance · ${symbol}` },
+      patience,
+    );
+  /** Browser history moves in its own task in jsdom. */
+  const move = async (by: number) => {
+    await act(async () => {
+      const moved = new Promise((resolve) =>
+        window.addEventListener('popstate', resolve, { once: true }),
+      );
+      history.go(by);
+      await moved;
+    });
+  };
+  beforeEach(() => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('opens on the stock in the address, and Back returns to the one before', async () => {
+    history.replaceState(null, '', '#chart/aapl');
+    const { state, provider } = relay();
+    render(<App repository={repository()} provider={provider} />);
+    // It is on its way from the first paint: the home page never shows.
+    expect(screen.getByText('Charting AAPL…')).toBeVisible();
+    await shown('AAPL');
+    expect(location.hash).toBe('#chart/AAPL');
+    expect(document.title).toBe('AAPL chart · FlipChart');
+    expect(state.requests).toEqual(['AAPL']);
+
+    const header = screen.getByRole('combobox', {
+      name: 'Quick chart: search stocks',
+    });
+    fireEvent.focus(header);
+    fireEvent.change(header, { target: { value: 'KO' } });
+    // The fixture's search answer is not a search result, so the typed
+    // symbol itself is offered.
+    fireEvent.click(
+      await screen.findByRole('option', { name: /KO/ }, patience),
+    );
+    await shown('KO');
+    expect(location.hash).toBe('#chart/KO');
+    await move(-1);
+    await shown('AAPL');
+    expect(location.hash).toBe('#chart/AAPL');
+    await move(1);
+    await shown('KO');
+    // The brand still leads home, which is one Back away from the chart.
+    fireEvent.click(screen.getByRole('link', { name: 'FlipChart home' }));
+    expect(location.hash).toBe('');
+    expect(
+      screen.getByRole('heading', { name: 'Chart any stock in seconds.' }),
+    ).toBeVisible();
+    await move(-1);
+    await shown('KO');
+  });
+
+  it('keeps an address that failed, offers to try again, and then charts it', async () => {
+    history.replaceState(null, '', '#chart/AAPL/5y');
+    const { state, provider } = relay();
+    state.down = true;
+    render(<App repository={repository()} provider={provider} />);
+    expect(
+      await screen.findByText(/AAPL could not be charted/, {}, patience),
+    ).toBeVisible();
+    expect(location.hash).toBe('#chart/AAPL/5y');
+    state.down = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await shown('AAPL');
+    expect(location.hash).toBe('#chart/AAPL/5y');
+    expect(screen.queryByText(/could not be charted/)).toBeNull();
+  });
+
+  it('explains an address it cannot load and asks for nothing', async () => {
+    history.replaceState(null, '', '#chart/^GSPC');
+    const { state, provider } = relay();
+    render(<App repository={repository()} provider={provider} />);
+    expect(screen.getByText(/“\^GSPC” in the address/)).toBeVisible();
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Chart any stock in seconds.',
+      }),
+    ).toBeVisible();
+    expect(state.requests).toEqual([]);
+  });
+
+  it('goes back to an imported dataset, which has no address of its own', async () => {
+    const saved = fixtureDataset();
+    const store = new DatasetRepository({
+      read: async () => ({
+        version: 1,
+        datasets: [saved],
+        selectedId: saved.metadata.id,
+      }),
+      write: async () => {},
+    });
+    const { provider } = relay();
+    render(<App repository={store} provider={provider} />);
+    expect(
+      await screen.findByRole('region', { name: 'Dataset summary' }),
+    ).toHaveTextContent('FIXTURE');
+    expect(location.hash).toBe('');
+    fireEvent.click(screen.getByRole('link', { name: 'Correlation' }));
+    await move(-1);
+    expect(
+      screen.getByRole('region', { name: 'Dataset summary' }),
+    ).toHaveTextContent('FIXTURE');
+  });
+
+  it('does not leave a chart loading forever when another source is opened', async () => {
+    history.replaceState(null, '', '#chart/AAPL');
+    const provider = new YahooFinanceProvider(
+      () => new Promise<Response>(() => {}),
+    );
+    render(<App repository={repository()} provider={provider} />);
+    expect(screen.getByText('Charting AAPL…')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /^Data source/ }));
+    expect(screen.queryByText('Charting AAPL…')).toBeNull();
+    expect(location.hash).toBe('');
+  });
+
+  it('skips to the workspace without leaving the page', () => {
+    history.replaceState(null, '', '#correlation');
+    render(<App repository={repository()} />);
+    fireEvent.click(screen.getByRole('link', { name: 'Skip to workspace' }));
+    expect(document.getElementById('workspace')).toHaveFocus();
+    expect(location.hash).toBe('#correlation');
+    expect(
+      screen.getByRole('heading', { name: 'Correlation heatmap' }),
+    ).toBeVisible();
+  });
 });

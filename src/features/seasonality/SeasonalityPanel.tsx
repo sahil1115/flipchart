@@ -12,6 +12,7 @@ import {
 } from '../../import-export/export';
 import { safeToday } from '../../providers/twelve-data';
 import { StockPicker } from '../../components/StockPicker';
+import type { AskedStock } from '../../components/StockPicker';
 import { drawSeasonality } from '../../seasonality/image';
 import {
   colourScale,
@@ -65,6 +66,8 @@ export function SeasonalityPanel({
   dataset,
   chartDataset,
   onDataset,
+  asked = null,
+  onKept,
   palette,
   onBack,
 }: {
@@ -73,6 +76,10 @@ export function SeasonalityPanel({
   /** The Chart page's stock, which can be copied here once. */
   chartDataset: Dataset | null;
   onDataset: (dataset: Dataset) => void;
+  /** The stock in the address, loaded when the page does not show it. */
+  asked?: AskedStock | null;
+  /** That stock failed to load, so the page still shows the one before. */
+  onKept?: () => void;
   palette?: HeatmapPalette;
   onBack: () => void;
 }) {
@@ -96,6 +103,8 @@ export function SeasonalityPanel({
         loaded={dataset}
         chartDataset={chartDataset}
         onDataset={onDataset}
+        asked={asked}
+        onKept={onKept}
         searchLabel="Search stock for monthly returns"
         loadLabel="Load monthly returns"
         keptMessage="The monthly returns shown are unchanged."

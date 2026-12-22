@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { datasetAddress, sameView } from '../app/address';
+import type { Address } from '../app/address';
 import type { Dataset, Listing, TradingDate } from '../data/types';
 import { LiveSession } from '../providers/live-session';
 import { exchangeDate, MAX_PROVIDER_BARS } from '../providers/twelve-data';
@@ -19,6 +21,8 @@ import { hostedPreview, usePreviewStart } from '../sample/preview';
 type Country = YahooMarket;
 const spans = [3, 5, 10, 15] as const;
 export type Span = (typeof spans)[number];
+/** A stock named by the page's address, as the address module reads it. */
+export type AskedStock = Pick<Address, 'page' | 'stocks' | 'years'>;
 
 const listingLabel = (listing: Listing) =>
   `${listing.symbol} · ${listing.exchange ?? listing.mic ?? 'Exchange unavailable'}`;
@@ -67,6 +71,8 @@ export function StockPicker({
   loadLabel,
   keptMessage,
   defaultYears = 10,
+  asked = null,
+  onKept,
 }: {
   /** The stock currently shown on this page. */
   loaded: Dataset | null;
@@ -80,6 +86,10 @@ export function StockPicker({
   /** Said after a failed load when results are already shown. */
   keptMessage: string;
   defaultYears?: Span;
+  /** The stock in the page's address: loaded unless it is already shown. */
+  asked?: AskedStock | null;
+  /** Loading `asked` failed and the stock before it is still shown. */
+  onKept?: (() => void) | undefined;
 }) {
   const session = useMemo(
     () => new LiveSession(new YahooFinanceProvider()),
@@ -147,33 +157,36 @@ export function StockPicker({
     };
   }, [query, country, selected, session, loadLabel]);
 
-  async function load(listing = selected) {
-    if (!listing) return;
+  /** Loads a stock's history; true when that failed. */
+  async function load(listing = selected, span = years) {
+    if (!listing) return false;
     const token = ++operation.current;
     session.cancelSearch();
     setBusy(true);
     setError('');
     setStatus('Loading daily history…');
     try {
-      const dataset = await session.load(request(listing, years, session));
-      if (token !== operation.current) return;
+      const dataset = await session.load(request(listing, span, session));
+      if (token !== operation.current) return false;
       onDataset(dataset);
       const skipped = dataset.metadata.skippedSessions ?? 0;
       setStatus(
         `Loaded ${dataset.candles.length.toLocaleString('en-US')} daily bars, ${dataset.metadata.coverage?.from} – ${dataset.metadata.coverage?.to}.${skipped ? ` ${skipped.toLocaleString('en-US')} ${skipped === 1 ? 'session' : 'sessions'} with missing or inconsistent prices skipped.` : ''}`,
       );
+      return false;
     } catch (failure) {
       if (
         token !== operation.current ||
         (failure instanceof ProviderError && failure.category === 'cancelled')
       )
-        return;
+        return false;
       setError(safeError(failure));
       setStatus(
         loaded
           ? `History was not loaded. ${keptMessage}`
           : 'History was not loaded.',
       );
+      return true;
     } finally {
       if (token === operation.current) setBusy(false);
     }
@@ -196,9 +209,36 @@ export function StockPicker({
     setSelected(listing);
     void load(listing);
   }
+  /** Loads the stock the address names, unless it is the one shown. */
+  const openAsked = useEffectEvent(async () => {
+    const symbol = asked?.stocks[0];
+    if (!asked || !symbol) return;
+    const shown =
+      loaded && (asked.page === 'monthly' || asked.page === 'quant')
+        ? datasetAddress(asked.page, loaded)
+        : null;
+    if (shown && sameView(shown, asked)) return;
+    const market = yahooMarketOf(symbol);
+    const listing = yahooListing(symbol, market);
+    const span = spans.find((item) => item === asked.years) ?? defaultYears;
+    operation.current++;
+    session.cancel();
+    setCountry(market);
+    setQuery(symbol);
+    setResults([listing]);
+    setSelected(listing);
+    setYears(span);
+    if ((await load(listing, span)) && loaded) onKept?.();
+  });
+  const askedKey = asked && `${asked.stocks[0]} ${asked.years}`;
+  useEffect(() => {
+    if (!askedKey) return;
+    const timer = setTimeout(() => void openAsked(), 0);
+    return () => clearTimeout(timer);
+  }, [askedKey]);
   // The preview opens on its first sample stock rather than an empty page.
   usePreviewStart(() => {
-    if (!loaded) loadSample(samplePicks[0]!.stock);
+    if (!loaded && !asked) loadSample(samplePicks[0]!.stock);
   });
 
   const copyable =
